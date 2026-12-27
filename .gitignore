@@ -1,0 +1,39 @@
+# Dependencies
+/node_modules
+/.pnp
+.pnp.*
+
+# Next.js & build artifacts
+/.next/
+/out/
+/build
+/.netlify/
+tsconfig.tsbuildinfo
+next-env.d.ts
+
+# Local databases & test outputs
+# Cold outreach verified lead datasets (keep prospect contact emails private locally; summary reports stay tracked)
+/leads/verified_leads_1000.csv
+/leads/verified_leads_1000.json
+/leads/dry_run_preview.json
+/leads/outreach_log.json
+/leads/opt_out_list.json
+/leads/publish_dry_run_preview.json
+/leads/publish_log.json
+/leads/.heartbeat
+/.pglite-data
+/.pglite-e2e
+/.pglite-test*
+/playwright-report/
+/test-results/
+
+# Secrets & environment
+.env
+.env*.local
+.env.production
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

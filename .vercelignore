@@ -1,0 +1,11 @@
+# Exclude non-runtime local/marketing datasets from Vercel deployments
+leads/
+marketing/
+automations/
+scripts/
+e2e/
+trojan-horse/
+.pglite-data/
+.pglite-e2e/
+playwright-report/
+test-results/

@@ -1,0 +1,27 @@
+name: ConsentPulse PR Consent Mode Audit
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  consent-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Submit Rendered HTML Snapshot to ConsentPulse CI Guard
+        env:
+          CONSENTPULSE_URL: ${{ secrets.CONSENTPULSE_URL }}
+          CI_INGEST_SECRET: ${{ secrets.CI_INGEST_SECRET }}
+          WORKSPACE_ID: ${{ secrets.CONSENTPULSE_WORKSPACE_ID }}
+        run: |
+          HTML_PAYLOAD=$(cat dist/index.html 2>/dev/null || echo '<html><head></head><body></body></html>')
+          jq -n --arg ws "$WORKSPACE_ID" --arg url "https://staging.yourdomain.com/" --arg html "$HTML_PAYLOAD" \
+            '{workspaceId: $ws, targetUrl: $url, html: $html}' > payload.json
+          curl -sfS -X POST "$CONSENTPULSE_URL/api/ci/audit" \
+            -H "Authorization: Bearer $CI_INGEST_SECRET" \
+            -H "Content-Type: application/json" \
+            -d @payload.json | tee audit_result.json
+          SCORE=$(jq -r '.audit.score' audit_result.json)
+          echo "Consent Mode v2 Score: $SCORE"
+          test "$SCORE" -ge 80

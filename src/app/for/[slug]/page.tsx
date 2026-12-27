@@ -1,0 +1,92 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { CheckCircle2 } from "lucide-react";
+import { Footer } from "@/components/Footer";
+import { Navbar } from "@/components/Navbar";
+import { ScannerClient } from "@/components/ScannerClient";
+import { getSessionContext } from "@/lib/auth";
+import { FOR_PAGES } from "@/lib/pseo-data";
+
+export function generateStaticParams() {
+  return FOR_PAGES.map((p) => ({ slug: p.slug }));
+}
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}): Promise<Metadata> {
+  const { slug } = await params;
+  const page = FOR_PAGES.find((p) => p.slug === slug);
+  if (!page) return { title: "Solution Not Found" };
+  return { title: page.title, description: page.description };
+}
+
+export default async function ForSegmentPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  const { slug } = await params;
+  const page = FOR_PAGES.find((p) => p.slug === slug);
+  if (!page) notFound();
+
+  const session = await getSessionContext();
+  const jsonLd = JSON.stringify({
+    "@context": "https://schema.org",
+    "@type": "Service",
+    name: page.title,
+    description: page.description,
+    provider: {
+      "@type": "Organization",
+      name: "ConsentPulse",
+    },
+    areaServed: ["US", "GB", "CA", "AU", "EU"],
+  }).replace(/</g, "\\u003c");
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar authenticated={Boolean(session)} workspaceName={session?.workspaceName} />
+      <main id="main-content" className="mx-auto w-full max-w-5xl flex-1 px-4 py-12 sm:px-6">
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
+        <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E]">
+          Tailored Workflow
+        </p>
+        <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-[#0F2942] sm:text-4xl">
+          {page.headline}
+        </h1>
+        <p className="mt-3 max-w-3xl text-base leading-relaxed text-[#475569]">{page.subheadline}</p>
+
+        <ul className="mt-6 space-y-2.5">
+          {page.bullets.map((bullet) => (
+            <li key={bullet} className="flex items-start gap-2.5 rounded-xl border border-[#E2E8F0] bg-white p-4 text-sm text-[#0F172A]">
+              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[#0F766E]" aria-hidden="true" />
+              <span>{bullet}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="mt-6 flex gap-3">
+          <Link
+            href="/signup"
+            className="rounded-lg bg-[#0F2942] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#173B5E]"
+          >
+            Start Free Workspace
+          </Link>
+          <Link
+            href="/pricing"
+            className="rounded-lg border border-[#CBD5E1] bg-white px-5 py-2.5 text-sm font-semibold text-[#0F2942] hover:bg-[#F1F5F9]"
+          >
+            See Agency Pricing
+          </Link>
+        </div>
+
+        <div className="mt-8">
+          <ScannerClient />
+        </div>
+      </main>
+      <Footer />
+    </div>
+  );
+}

@@ -1,0 +1,12 @@
+node_modules
+.next
+.git
+.pglite-data
+.pglite-test*
+leads
+marketing
+automations
+playwright-report
+test-results
+.env
+.env*.local

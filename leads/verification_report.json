@@ -1,0 +1,37 @@
+{
+  "generatedAt": "2026-12-26T14:57:28.099Z",
+  "durationSeconds": 74,
+  "totalVerifiedLeads": 1000,
+  "verificationTierPolicy": "All 1,000 leads tagged honestly as mx_plus_http (RFC hygiene + live DNS MX/SPF/DMARC + live HTTP 200 commercial business HTML + live HTML brand derivation & ConsentPulse script diagnostic; zero personal webmail).",
+  "pipelineStats": {
+    "candidatesGathered": 4694,
+    "processed": 3840,
+    "rejectedHttpFail": 1400,
+    "rejectedParkedHtml": 15,
+    "rejectedNoEmail": 1257,
+    "rejectedHygiene": 45,
+    "rejectedMxFail": 74,
+    "rejectedDuplicate": 41
+  },
+  "diagnosticInsights": {
+    "sitesWithTrackingOrCmpCount": 579,
+    "sitesWithZeroTrackersCount": 421,
+    "missingConsentModeV2OnTrackedSitesCount": 433,
+    "hasPreConsentTrackersCount": 449,
+    "withSpfCount": 878,
+    "withDmarcCount": 832,
+    "cmpBreakdown": {
+      "None Detected": 841,
+      "Cookiebot": 84,
+      "Usercentrics": 4,
+      "CookieYes": 13,
+      "OneTrust": 19,
+      "Didomi": 2,
+      "Osano": 1,
+      "Complianz": 24,
+      "Termly": 4,
+      "Iubenda": 7,
+      "Shopify Privacy": 1
+    }
+  }
+}

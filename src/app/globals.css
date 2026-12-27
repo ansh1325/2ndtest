@@ -1,0 +1,33 @@
+@import "tailwindcss";
+
+:root {
+  --cp-bg: #f8fafc;
+  --cp-surface: #ffffff;
+  --cp-ink: #0f172a;
+  --cp-muted: #475569;
+  --cp-border: #e2e8f0;
+  --cp-navy: #0f2942;
+  --cp-teal: #0f766e;
+}
+
+html,
+body {
+  background-color: var(--cp-bg);
+  color: var(--cp-ink);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@media print {
+  header,
+  footer,
+  .print-hidden {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}

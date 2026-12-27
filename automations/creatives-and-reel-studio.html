@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ConsentPulse — Creatives & 9:16 Reel Studio</title>
+  <style>
+    :root {
+      --bg: #F8FAFC;
+      --card: #FFFFFF;
+      --ink: #0F172A;
+      --muted: #475569;
+      --border: #E2E8F0;
+      --navy: #0F2942;
+      --teal: #0F766E;
+      --emerald-bg: #ECFDF5;
+      --emerald-ink: #065F46;
+      --warn-bg: #FFFBEB;
+      --warn-ink: #92400E;
+      --err-bg: #FEF2F2;
+      --err-ink: #991B1B;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.45;
+    }
+    .studio-shell {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 18px;
+      margin-bottom: 28px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--navy);
+      color: #fff;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 16px;
+    }
+    .tabs {
+      display: flex;
+      gap: 10px;
+    }
+    .btn {
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--navy);
+      border-radius: 8px;
+      padding: 10px 16px;
+      font-weight: 600;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .btn.primary {
+      background: var(--navy);
+      color: #fff;
+      border-color: var(--navy);
+    }
+    .btn.teal {
+      background: var(--teal);
+      color: #fff;
+      border-color: var(--teal);
+    }
+    .grid-two {
+      display: grid;
+      grid-template-columns: minmax(320px, 420px) 1fr;
+      gap: 28px;
+      align-items: start;
+    }
+    @media (max-width: 860px) {
+      .grid-two { grid-template-columns: 1fr; }
+    }
+    /* 9:16 Interactive Reel Frame */
+    .reel-frame {
+      width: 390px;
+      height: 693px;
+      max-width: 100%;
+      background: var(--bg);
+      border: 2px solid var(--navy);
+      border-radius: 22px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      box-shadow: 0 20px 44px rgba(15, 23, 42, 0.12);
+    }
+    .reel-header {
+      background: var(--navy);
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    .reel-progress {
+      height: 4px;
+      background: rgba(255, 255, 255, 0.25);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      padding: 0 12px;
+      background-color: var(--navy);
+      padding-bottom: 10px;
+    }
+    .reel-bar {
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.28);
+    }
+    .reel-bar.active { background: #2DD4BF; }
+    .reel-body {
+      padding: 24px 20px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 16px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0.03em;
+      width: fit-content;
+    }
+    .badge.err { background: var(--err-bg); color: var(--err-ink); border: 1px solid #FECACA; }
+    .badge.pass { background: var(--emerald-bg); color: var(--emerald-ink); border: 1px solid #A7F3D0; }
+    .badge.navy { background: #E2E8F0; color: var(--navy); }
+    .reel-title {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--navy);
+      line-height: 1.18;
+      margin: 0;
+    }
+    .reel-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      font-size: 14px;
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
+    }
+    .code-snippet {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 12px;
+      background: #0F172A;
+      color: #F8FAFC;
+      border-radius: 10px;
+      padding: 12px;
+      white-space: pre-wrap;
+    }
+    .reel-footer {
+      padding: 16px 20px;
+      background: var(--card);
+      border-top: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .cta-pill {
+      background: var(--teal);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+    }
+    /* Exportable 4:5 Portrait Carousel Slide (1080x1350 target ratio) */
+    .carousel-stage {
+      display: grid;
+      gap: 20px;
+    }
+    .slide-card {
+      width: 540px;
+      height: 675px;
+      max-width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 40px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      position: relative;
+      overflow: hidden;
+    }
+    .slide-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 2px solid var(--border);
+      padding-bottom: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--muted);
+    }
+    .slide-main h2 {
+      font-size: 31px;
+      line-height: 1.15;
+      color: var(--navy);
+      margin: 0 0 18px;
+      font-weight: 800;
+    }
+    .slide-main p {
+      font-size: 17px;
+      color: var(--muted);
+      margin: 0 0 18px;
+    }
+    .metric-box {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-left: 5px solid var(--teal);
+      border-radius: 12px;
+      padding: 18px 20px;
+      margin-bottom: 12px;
+    }
+    .metric-box.danger {
+      border-left-color: #DC2626;
+      background: var(--err-bg);
+    }
+    .slide-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid var(--border);
+      padding-top: 14px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--navy);
+    }
+    .hidden { display: none !important; }
+    body.export-slide-mode { background: #fff; }
+    body.export-slide-mode .topbar,
+    body.export-slide-mode #panel-reel,
+    body.export-slide-mode .controls-bar { display: none !important; }
+    body.export-slide-mode .studio-shell { padding: 0; max-width: none; }
+    body.export-slide-mode .slide-card { border: none; border-radius: 0; width: 1080px; height: 1350px; padding: 72px; }
+    body.export-slide-mode .slide-top { font-size: 24px; padding-bottom: 24px; }
+    body.export-slide-mode .slide-main h2 { font-size: 58px; margin-bottom: 30px; }
+    body.export-slide-mode .slide-main p { font-size: 32px; margin-bottom: 28px; }
+    body.export-slide-mode .metric-box { padding: 30px 34px; font-size: 28px; border-left-width: 10px; }
+    body.export-slide-mode .code-snippet { font-size: 24px; padding: 26px; }
+    body.export-slide-mode .badge { font-size: 22px; padding: 10px 20px; }
+    body.export-slide-mode .slide-foot { font-size: 24px; padding-top: 24px; }
+    body.export-slide-16x9 { background: #fff; }
+    body.export-slide-16x9 .topbar,
+    body.export-slide-16x9 #panel-reel,
+    body.export-slide-16x9 .controls-bar { display: none !important; }
+    body.export-slide-16x9 .studio-shell { padding: 0; max-width: none; }
+    body.export-slide-16x9 .slide-card { border: none; border-radius: 0; width: 1920px; height: 1080px; padding: 68px 110px; }
+    body.export-slide-16x9 .slide-top { font-size: 24px; padding-bottom: 18px; }
+    body.export-slide-16x9 .slide-main h2 { font-size: 54px; margin-bottom: 20px; }
+    body.export-slide-16x9 .slide-main p { font-size: 28px; margin-bottom: 18px; }
+    body.export-slide-16x9 .metric-box { padding: 22px 30px; font-size: 24px; border-left-width: 10px; }
+    body.export-slide-16x9 .code-snippet { font-size: 21px; padding: 20px; }
+    body.export-slide-16x9 .badge { font-size: 20px; padding: 8px 18px; }
+    body.export-slide-16x9 .slide-foot { font-size: 22px; padding-top: 18px; }
+    body.export-reel-hook-mode { background: #fff; }
+    body.export-reel-hook-mode .topbar,
+    body.export-reel-hook-mode #panel-carousel,
+    body.export-reel-hook-mode .reel-controls,
+    body.export-reel-hook-mode .scene-notes { display: none !important; }
+    body.export-reel-hook-mode .studio-shell { padding: 0; max-width: none; }
+    body.export-reel-hook-mode .grid-two { display: block; }
+    body.export-reel-hook-mode .reel-frame {
+      width: 1080px;
+      height: 1920px;
+      border: none;
+      border-radius: 0;
+    }
+    body.export-reel-hook-mode .reel-header { font-size: 30px; padding: 36px 48px; }
+    body.export-reel-hook-mode .reel-progress { padding: 0 36px 24px; gap: 12px; }
+    body.export-reel-hook-mode .reel-bar { height: 10px; }
+    body.export-reel-hook-mode .reel-body { padding: 56px 52px; gap: 36px; }
+    body.export-reel-hook-mode .badge { font-size: 26px; padding: 12px 24px; }
+    body.export-reel-hook-mode .reel-title { font-size: 68px; }
+    body.export-reel-hook-mode .reel-card { padding: 34px; font-size: 32px; border-radius: 26px; }
+    body.export-reel-hook-mode .code-snippet { font-size: 26px; padding: 28px; }
+    body.export-reel-hook-mode .reel-footer { padding: 36px 48px; font-size: 30px; }
+    body.export-reel-hook-mode .cta-pill { font-size: 28px; padding: 16px 30px; }
+  </style>
+</head>
+<body>
+  <div class="studio-shell">
+    <div class="topbar">
+      <div class="brand">
+        <div class="brand-mark">CP</div>
+        <div>
+          <strong style="color:#0F2942;font-size:18px;">ConsentPulse Creative Studio</strong>
+          <div style="font-size:13px;color:#475569;">Interactive 9:16 Short-Form Player &amp; 4:5 LinkedIn Carousel Exporter</div>
+        </div>
+      </div>
+      <div class="tabs">
+        <button class="btn primary" id="tab-reel" onclick="switchMode('reel')">9:16 Reel Player</button>
+        <button class="btn" id="tab-carousel" onclick="switchMode('carousel')">5-Slide LinkedIn Carousel</button>
+      </div>
+    </div>
+
+    <div id="panel-reel">
+      <div class="grid-two">
+        <div>
+          <div class="reel-frame" id="reel-stage">
+            <div>
+              <div class="reel-header">
+                <span>CONSENTPULSE SIGNALS</span>
+                <span id="reel-time">0:00 / 0:32</span>
+              </div>
+              <div class="reel-progress">
+                <div class="reel-bar active" id="bar-0"></div>
+                <div class="reel-bar" id="bar-1"></div>
+                <div class="reel-bar" id="bar-2"></div>
+                <div class="reel-bar" id="bar-3"></div>
+              </div>
+            </div>
+            <div class="reel-body" id="reel-content"></div>
+            <div class="reel-footer">
+              <span>consentpulse.app</span>
+              <span class="cta-pill">Run Free 10s Scan</span>
+            </div>
+          </div>
+          <div class="reel-controls" style="display:flex;gap:8px;margin-top:14px;">
+            <button class="btn teal" id="btn-play" onclick="togglePlay()">Play / Pause</button>
+            <button class="btn" onclick="setScene(0)">1. Hook</button>
+            <button class="btn" onclick="setScene(1)">2. Race Bug</button>
+            <button class="btn" onclick="setScene(2)">3. 10s Proof</button>
+            <button class="btn" onclick="setScene(3)">4. CTA</button>
+          </div>
+        </div>
+        <div class="scene-notes reel-card">
+          <span class="badge navy">YouTube Shorts &amp; Optional Meta Trigger Script</span>
+          <h2 style="color:#0F2942;margin:12px 0 8px;">32-Second Voiceover &amp; Comment Webhook Flow</h2>
+          <p style="color:#475569;margin-top:0;">Never automate cold social DMs. Post this teaser natively or embed on landing pages; if running Shorts/Reels, route commenters typing <strong>CONSENT</strong> via official Meta Comment-to-DM webhook.</p>
+          <ol style="padding-left:20px;color:#334155;">
+            <li><strong>0:00–0:05 Hook:</strong> "Google Tag Assistant says green—yet your client lost 40% of EEA conversions. Here is why."</li>
+            <li><strong>0:05–0:15 DOM Race Bug:</strong> "In 7 out of 10 WordPress &amp; Shopify builds, <code>gtm.js</code> loads 1 line above <code>gtag('consent','default')</code> or omits <code>ad_user_data</code>."</li>
+            <li><strong>0:15–0:25 Proof &amp; Cost:</strong> "Cookiebot charges $43–$120 per domain every time blog tags grow. ConsentPulse checks raw script order in 10 seconds for $69/mo flat across 25 domains."</li>
+            <li><strong>0:25–0:32 CTA:</strong> "Comment <strong>CONSENT</strong> or scan any URL free at consentpulse.app/#scanner."</li>
+          </ol>
+        </div>
+      </div>
+    </div>
+
+    <div id="panel-carousel" class="hidden">
+      <div class="controls-bar" style="display:flex;gap:10px;margin-bottom:20px;flex-wrap:wrap;">
+        <button class="btn primary" onclick="selectSlide(0)">Slide 1 (Hook)</button>
+        <button class="btn" onclick="selectSlide(1)">Slide 2 (DOM Race)</button>
+        <button class="btn" onclick="selectSlide(2)">Slide 3 (v2 Keys)</button>
+        <button class="btn" onclick="selectSlide(3)">Slide 4 (Cookiebot Tax)</button>
+        <button class="btn" onclick="selectSlide(4)">Slide 5 (Flat Offer)</button>
+      </div>
+      <div class="carousel-stage">
+        <div class="slide-card" id="slide-0">
+          <div class="slide-top"><span>CONSENTPULSE BRIEFING</span><span>01 / 05</span></div>
+          <div class="slide-main">
+            <span class="badge err" style="margin-bottom:16px;">GOOGLE ADS ATTRIBUTION ALERT</span>
+            <h2>Why Tag Assistant Says "Green" While Your Client Loses 40%+ of EEA Conversions</h2>
+            <p>Clicking "Accept" manually in Preview mode only tests consent <em>updates</em>. It completely misses broken pre-click defaults in raw HTML.</p>
+            <div class="metric-box danger">
+              <strong>Silent Smart Bidding Break:</strong><br/>
+              Initial beacons fire before consent defaults finish parsing—wiping EEA conversion modeling &amp; remarketing lists.
+            </div>
+          </div>
+          <div class="slide-foot"><span>Swipe to inspect raw &lt;head&gt; order &rarr;</span><span>consentpulse.app</span></div>
+        </div>
+
+        <div class="slide-card hidden" id="slide-1">
+          <div class="slide-top"><span>HTML SCRIPT-ORDER DIAGNOSTIC</span><span>02 / 05</span></div>
+          <div class="slide-main">
+            <span class="badge err" style="margin-bottom:16px;">THE RACE CONDITION</span>
+            <h2>If gtm.js Sits One Line Above gtag('consent','default'), Signals Leak</h2>
+            <div class="code-snippet" style="margin-bottom:16px;border:2px solid #DC2626;">&lt;!-- BROKEN: GTM boots BEFORE consent default --&gt;
+&lt;script src="https://googletagmanager.com/gtm.js?id=GTM-XXXX"&gt;&lt;/script&gt;
+&lt;script&gt;
+  gtag('consent', 'default', { ad_storage: 'denied' });
+&lt;/script&gt;</div>
+            <div class="code-snippet" style="border:2px solid #0F766E;">&lt;!-- VERIFIED: Default + v2 pinned BEFORE GTM --&gt;
+&lt;script&gt;
+  gtag('consent', 'default', {
+    ad_storage: 'denied', analytics_storage: 'denied',
+    ad_user_data: 'denied', ad_personalization: 'denied',
+    wait_for_update: 500
+  });
+&lt;/script&gt;
+&lt;script src="https://googletagmanager.com/gtm.js?id=GTM-XXXX"&gt;&lt;/script&gt;</div>
+          </div>
+          <div class="slide-foot"><span>WordPress updates often reset &lt;head&gt; priority</span><span>consentpulse.app</span></div>
+        </div>
+
+        <div class="slide-card hidden" id="slide-2">
+          <div class="slide-top"><span>CONSENT MODE V2 CHECKLIST</span><span>03 / 05</span></div>
+          <div class="slide-main">
+            <span class="badge navy" style="margin-bottom:16px;">JUNE 2026 ENFORCEMENT</span>
+            <h2>Legacy v1 Defaults Fail Silently Without Both v2 Keys</h2>
+            <div class="metric-box">
+              <strong>1. ad_user_data + ad_personalization:</strong><br/>
+              Required for Google Ads EEA conversion modeling &amp; Customer Match audiences.
+            </div>
+            <div class="metric-box">
+              <strong>2. wait_for_update: 500:</strong><br/>
+              Prevents premature cookieless pings while async banners hydrate.
+            </div>
+            <div class="metric-box">
+              <strong>3. Zero Un-Gated Pixels + /.well-known/gpc.json:</strong><br/>
+              Meta Pixel, Clarity &amp; HubSpot must never load before user opt-in.
+            </div>
+          </div>
+          <div class="slide-foot"><span>Audit raw HTML in 10 seconds free</span><span>consentpulse.app</span></div>
+        </div>
+
+        <div class="slide-card hidden" id="slide-3">
+          <div class="slide-top"><span>AGENCY UNIT ECONOMICS</span><span>04 / 05</span></div>
+          <div class="slide-main">
+            <span class="badge err" style="margin-bottom:16px;">PER-SUBPAGE BILLING TRAP</span>
+            <h2>Cookiebot Crawls Blog Archives and Quietly Upgrades Your Clients</h2>
+            <div class="metric-box danger">
+              <strong>Legacy Per-Domain CMP Pricing (25 Client Sites):</strong><br/>
+              $43–$120/mo per domain = <strong>$1,075+/month</strong> whenever SEO sitemaps pass 350 or 3,500 subpages.
+            </div>
+            <div class="metric-box">
+              <strong>ConsentPulse Agency Guard (25 Client Sites):</strong><br/>
+              <strong>$69/month flat</strong> &bull; Unlimited subpages &bull; White-label client reports &amp; CI PR checks included.
+            </div>
+          </div>
+          <div class="slide-foot"><span>Save $1,000+/mo per 25 client domains</span><span>consentpulse.app</span></div>
+        </div>
+
+        <div class="slide-card hidden" id="slide-4">
+          <div class="slide-top"><span>10-SECOND PROOF (NO SIGNUP)</span><span>05 / 05</span></div>
+          <div class="slide-main">
+            <span class="badge pass" style="margin-bottom:16px;">READY TO TEST LIVE</span>
+            <h2>Audit Any Client URL in 10 Seconds Before Spend Leaks</h2>
+            <div class="metric-box">
+              <strong>Instant Public Diagnostic:</strong><br/>
+              Verify DOM script order, all 4 Consent Mode v2 keys, un-gated Meta/TikTok/HubSpot pixels &amp; GPC JSON.
+            </div>
+            <div class="metric-box">
+              <strong>30-Day Unconditional Guarantee:</strong><br/>
+              Solo $29/mo (5 domains) &bull; Agency $69/mo (25 domains white-label) &bull; Scale $149/mo (100 domains).
+            </div>
+          </div>
+          <div class="slide-foot"><span>Run Free Audit &rarr; consentpulse.app/#scanner</span><span>0 Subpage Fees</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const REEL_SCENES = [
+      {
+        time: "0:00 / 0:32",
+        html: `
+          <span class="badge err">EEA CONVERSION DROP ALERT</span>
+          <h1 class="reel-title">Tag Assistant Says Green—Why Google Ads Drops 40% of EEA Conversions</h1>
+          <div class="reel-card">
+            <div style="font-weight:700;color:#991B1B;margin-bottom:8px;">Raw &lt;head&gt; Inspection Detected Race Condition</div>
+            <div class="code-snippet">&lt;script src="gtm.js"&gt;&lt;/script&gt;  &lt;!-- LINE 12 --&gt;\n&lt;script&gt;gtag('consent','default',...)&lt;/script&gt; &lt;!-- LINE 38 TOO LATE --&gt;</div>
+          </div>`
+      },
+      {
+        time: "0:08 / 0:32",
+        html: `
+          <span class="badge navy">DOM PARSE ORDER BUG</span>
+          <h1 class="reel-title">GTM Boots 500ms Before Your Consent Banner Finishes Loading</h1>
+          <div class="reel-card">
+            <div style="color:#334155;">Tag Assistant turns green only because <em>you</em> clicked Accept. Cold visitors leak initial beacons without <code>ad_user_data</code> or <code>ad_personalization</code>.</div>
+          </div>`
+      },
+      {
+        time: "0:18 / 0:32",
+        html: `
+          <span class="badge pass">CONSENTPULSE LIVE PROOF</span>
+          <h1 class="reel-title">$1,075/mo Cookiebot vs. $69/mo Flat Across 25 Client Domains</h1>
+          <div class="reel-card">
+            <div style="color:#065F46;font-weight:700;">&checkmark; Script order verified before gtm.js</div>
+            <div style="color:#065F46;font-weight:700;margin-top:6px;">&checkmark; All 4 Consent Mode v2 keys active</div>
+            <div style="color:#065F46;font-weight:700;margin-top:6px;">&checkmark; Unlimited subpages ($0 overages)</div>
+          </div>`
+      },
+      {
+        time: "0:26 / 0:32",
+        html: `
+          <span class="badge pass">ZERO SIGNUP LIVE CHECKER</span>
+          <h1 class="reel-title">Copy Your 1-Click &lt;head&gt; Fix in 10 Seconds Free</h1>
+          <div class="reel-card">
+            <div style="font-weight:700;color:#0F2942;">Test any client URL right now:</div>
+            <div style="margin-top:8px;font-family:monospace;font-weight:700;color:#0F766E;">consentpulse.app/#scanner</div>
+            <div style="margin-top:8px;color:#475569;">Or comment <strong>CONSENT</strong> on the post for the direct checker link + WP script-order guard.</div>
+          </div>`
+      }
+    ];
+
+    let activeScene = 0;
+    let playing = false;
+    let timer = null;
+
+    function setScene(idx) {
+      activeScene = idx % REEL_SCENES.length;
+      document.getElementById("reel-time").textContent = REEL_SCENES[activeScene].time;
+      document.getElementById("reel-content").innerHTML = REEL_SCENES[activeScene].html;
+      for (let i = 0; i < 4; i++) {
+        document.getElementById("bar-" + i).classList.toggle("active", i <= activeScene);
+      }
+    }
+
+    function togglePlay() {
+      playing = !playing;
+      if (playing) {
+        timer = setInterval(() => setScene(activeScene + 1), 3500);
+      } else if (timer) {
+        clearInterval(timer);
+        timer = null;
+      }
+    }
+
+    function switchMode(mode) {
+      document.getElementById("panel-reel").classList.toggle("hidden", mode !== "reel");
+      document.getElementById("panel-carousel").classList.toggle("hidden", mode !== "carousel");
+      document.getElementById("tab-reel").classList.toggle("primary", mode === "reel");
+      document.getElementById("tab-carousel").classList.toggle("primary", mode === "carousel");
+    }
+
+    function selectSlide(idx) {
+      for (let i = 0; i < 5; i++) {
+        document.getElementById("slide-" + i).classList.toggle("hidden", i !== idx);
+      }
+    }
+
+    // URL query automation hooks for Playwright PNG export (?mode=slide&index=0..4 or ?mode=reelhook)
+    const params = new URLSearchParams(window.location.search);
+    setScene(0);
+    if (params.get("mode") === "slide") {
+      switchMode("carousel");
+      document.body.classList.add("export-slide-mode");
+      const slideIndex = Number.parseInt(params.get("index") || "0", 10) || 0;
+      selectSlide(slideIndex);
+    } else if (params.get("mode") === "slide16x9") {
+      switchMode("carousel");
+      document.body.classList.add("export-slide-16x9");
+      const slideIndex = Number.parseInt(params.get("index") || "0", 10) || 0;
+      selectSlide(slideIndex);
+    } else if (params.get("mode") === "reelhook") {
+      switchMode("reel");
+      document.body.classList.add("export-reel-hook-mode");
+      setScene(0);
+    }
+  </script>
+</body>
+</html>
