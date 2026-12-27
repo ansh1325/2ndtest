@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processCreemWebhookEvent, type CreemWebhookPayload } from "@/lib/billing-service";
-import { verifyCreemWebhookSignature } from "@/lib/security";
+import { readBoundedTextBody, verifyCreemWebhookSignature } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.CREEM_WEBHOOK_SECRET?.trim();
@@ -8,7 +8,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "CREEM_WEBHOOK_SECRET is not configured" }, { status: 503 });
   }
 
-  const rawBody = await req.text();
+  const bodyRead = await readBoundedTextBody(req);
+  if (!bodyRead.ok) {
+    return NextResponse.json({ error: bodyRead.error }, { status: bodyRead.status });
+  }
+  const rawBody = bodyRead.text;
   const sigHeader = req.headers.get("creem-signature");
 
   const sigCheck = verifyCreemWebhookSignature(rawBody, sigHeader, webhookSecret);

@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { extractHtmlSignals } from "../../src/lib/html-extract";
 import { analyzeHtmlConsent, type ConsentAuditResult } from "../../src/lib/scanner";
 
 export interface LeadDiagnosticSummary {
@@ -58,15 +58,18 @@ function cleanBrandCandidate(raw: string): string | null {
  * never falling back to external npm/Packagist/GitHub author usernames.
  */
 export function extractBrandNameFromHtml(html: string, domain: string): string {
-  const $ = cheerio.load(html);
+  const signals = extractHtmlSignals(html);
   const rootDomain = domain.trim().toLowerCase().replace(HOST_PREFIX_NOISE, "").replace(/^www\./, "");
   const domainStem = (rootDomain.split(".")[0] || "").replace(/[^a-z0-9]/gi, "").toLowerCase();
 
+  const findMeta = (kind: "property" | "name", value: string) =>
+    signals.metas.find((m) => m[kind] === value)?.content ?? "";
+
   const metaCandidates = [
-    $('meta[property="og:site_name"]').attr("content") ?? "",
-    $('meta[name="og:site_name"]').attr("content") ?? "",
-    $('meta[name="application-name"]').attr("content") ?? "",
-    $('meta[name="apple-mobile-web-app-title"]').attr("content") ?? "",
+    findMeta("property", "og:site_name"),
+    findMeta("name", "og:site_name"),
+    findMeta("name", "application-name"),
+    findMeta("name", "apple-mobile-web-app-title"),
   ];
 
   for (const raw of metaCandidates) {
@@ -75,7 +78,7 @@ export function extractBrandNameFromHtml(html: string, domain: string): string {
     if (cleaned) return cleaned;
   }
 
-  const rawTitle = ($("title").first().text() ?? "").replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
+  const rawTitle = signals.title.replace(/[\r\n\t]+/g, " ").replace(/\s+/g, " ").trim();
   if (rawTitle) {
     const segments = rawTitle
       .split(/\s+(?:\||—|–|::|·|»)\s+|\s+-\s+|:\s+/)

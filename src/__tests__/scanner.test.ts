@@ -87,4 +87,31 @@ describe("Consent Mode v2 & Pre-Consent Leak Scanner", () => {
     expect(res.insecureCookiesCount).toBe(1);
     expect(res.findings.some((f) => f.id === "cmv2-missing-v2-params")).toBe(true);
   });
+
+  it("ignores CMP-gated type=text/plain pixels and JSON-LD blocks instead of false-positive leaks", () => {
+    const html = `<!doctype html>
+<html>
+<head>
+  <script>
+    gtag('consent', 'default', {
+      'ad_storage': 'denied',
+      'analytics_storage': 'denied',
+      'ad_user_data': 'denied',
+      'ad_personalization': 'denied',
+      'wait_for_update': 500
+    });
+  </script>
+  <script id="Cookiebot" src="https://consent.cookiebot.com/uc.js"></script>
+  <script type="text/plain" data-cookieconsent="marketing" src="https://connect.facebook.net/en_US/fbevents.js"></script>
+  <script type="application/ld+json">{"@context":"https://schema.org","sameAs":["https://analytics.tiktok.com/i18n/pixel/events.js"]}</script>
+  <script async src="https://www.googletagmanager.com/gtm.js?id=GTM-SAFE"></script>
+</head>
+<body><footer><a href="/privacy-policy">Privacy Policy</a></footer></body>
+</html>`;
+
+    const res = analyzeHtmlConsent(html, "https://gated.example.com", [], true);
+    expect(res.score).toBe(100);
+    expect(res.preConsentTrackers).toEqual([]);
+    expect(res.scriptTrace?.map((s) => s.status)).toEqual(["pass", "pass"]);
+  });
 });

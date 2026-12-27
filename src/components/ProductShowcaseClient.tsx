@@ -104,7 +104,7 @@ export function ProductShowcaseClient() {
 
         {activeTab === "script" && (
           <div className="mt-8 grid gap-6 lg:grid-cols-2 lg:items-center">
-            <div className="space-y-4">
+            <div className="min-w-0 space-y-4">
               <div className="rounded-xl border border-[#FECACA] bg-white p-4">
                 <p className="text-xs font-bold uppercase tracking-wider text-[#991B1B]">
                   Broken Order Caught by ConsentPulse (Score 38/100)
@@ -144,7 +144,7 @@ export function ProductShowcaseClient() {
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/showcase/banner-script-order-proof-16x9.jpg"
@@ -163,7 +163,7 @@ export function ProductShowcaseClient() {
 
         {activeTab === "leaks" && (
           <div className="mt-8 grid gap-6 lg:grid-cols-2 lg:items-center">
-            <div className="rounded-2xl border border-[#CBD5E1] bg-white p-6 shadow-sm">
+            <div className="min-w-0 rounded-2xl border border-[#CBD5E1] bg-white p-6 shadow-sm">
               <p className="text-xs font-semibold uppercase tracking-wider text-[#0F766E]">
                 Example Live Interception
               </p>
@@ -201,7 +201,7 @@ export function ProductShowcaseClient() {
               </ul>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/showcase/banner-cost-comparison-16x9.jpg"

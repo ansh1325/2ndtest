@@ -70,6 +70,12 @@ export async function checkRateLimit(
   const count = Number(row?.count ?? 1);
   const resetAt = Number(row?.reset_at ?? nextReset);
 
+  // Probabilistically prune expired buckets (~4% of writes) so rate_limit_buckets stays bounded.
+  if (Math.random() < 0.04) {
+    const staleBefore = now - 3_600_000;
+    await db.execute(sql`DELETE FROM rate_limit_buckets WHERE reset_at < ${staleBefore}`).catch(() => {});
+  }
+
   return {
     allowed: count <= limit,
     remaining: Math.max(0, limit - count),

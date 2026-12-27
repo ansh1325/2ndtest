@@ -68,24 +68,26 @@ test.describe("ConsentPulse Live Production E2E & Accessibility", () => {
     await page.fill("#scanner-url-input", "https://example.com");
     await page.click('button:has-text("Run Live Audit")');
     await expect(page.locator("text=Shareable Report")).toBeVisible({ timeout: 15000 });
+    await expect(page.locator("text=Observed HTML <script> Execution Sequence")).toBeVisible();
     await page.click('a:has-text("Shareable Report")');
     await page.waitForURL("**/r/**");
     await expect(page.locator("h1")).toContainText("example.com");
     const reportAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(reportAxe.violations).toEqual([]);
 
-    // 2. Test full signup -> dashboard -> site creation -> quota check -> sign out -> accessibility on dashboard
+    // 2. Test full signup (?url prefill) -> dashboard -> 5-domain trial quota -> live scan -> sign out
     const uniqueEmail = `e2e-${Date.now()}@consentpulse-test.example`;
-    await page.goto("/signup", { waitUntil: "load" });
+    await page.goto("/signup?url=https%3A%2F%2Fexample.com", { waitUntil: "load" });
     await page.fill("#auth-name", "E2E Agency Lead");
     await page.fill("#auth-workspace", "E2E Test Studio");
     await page.fill("#auth-email", uniqueEmail);
     await page.fill("#auth-password", "StrongPassw0rd!2026");
     await page.click('button:has-text("Create Workspace")');
 
-    await page.waitForURL("**/dashboard");
+    await page.waitForURL("**/dashboard**");
     await expect(page.locator("h1")).toContainText("E2E Test Studio");
     await expect(page.locator("text=14-DAY FREE TRIAL")).toBeVisible();
+    await expect(page.locator("#site-url")).toHaveValue("https://example.com");
 
     const dashAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
     expect(dashAxe.violations).toEqual([]);
@@ -103,7 +105,6 @@ test.describe("ConsentPulse Live Production E2E & Accessibility", () => {
     await page.click('button:has-text("Add Domain")');
     await expect(page.locator('main [role="alert"]:not(#__next-route-announcer__)')).toContainText(/quota reached/i);
 
-    // Replace Client 1 URL with reachable example.com via create/delete? Or scan Client 1 and check interactive showcase on /
     await page.click('button[aria-label="Remove client1.example.com"]');
     await expect(page.locator("table")).not.toContainText("client1.example.com");
 
@@ -116,16 +117,36 @@ test.describe("ConsentPulse Live Production E2E & Accessibility", () => {
     await page.locator('tr:has-text("Client Live Example") button:has-text("Scan Now")').click();
     await expect(page.locator('main [role="status"]')).toContainText(/Completed live audit/i, { timeout: 15000 });
 
+    // Check mobile 390x844 viewport responsiveness + WCAG AA + zero horizontal overflow
+    await page.setViewportSize({ width: 390, height: 844 });
+    const dashMobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(dashMobileOverflow).toBe(false);
+    const dashMobileAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(dashMobileAxe.violations).toEqual([]);
+
     // Sign out redirects to /login
     await page.click('button:has-text("Sign out")');
     await page.waitForURL("**/login");
 
-    // Verify visual showcase tabs & ROI calculator interaction on homepage
+    // Verify visual showcase tabs & zero mobile overflow on homepage & pricing
     await page.goto("/", { waitUntil: "load" });
+    const homeMobileOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(homeMobileOverflow).toBe(false);
+    const homeMobileAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze();
+    expect(homeMobileAxe.violations).toEqual([]);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.click('button[role="tab"]:has-text("Pixel Leak Visual")');
     await expect(page.locator("text=Cold-Visit First 500ms Timeline")).toBeVisible();
     await page.click('button[role="tab"]:has-text("Product Deck")');
     await expect(page.locator("text=1 / 5")).toBeVisible();
+
+    await page.goto("/pricing", { waitUntil: "load" });
+    await expect(page.locator("#agency-domain-slider")).toBeVisible();
 
     expect(serverErrors).toEqual([]);
   });

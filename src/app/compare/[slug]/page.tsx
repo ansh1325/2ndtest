@@ -69,7 +69,8 @@ export default async function ComparePage({
         </div>
 
         <div className="mt-8 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white">
-          <table className="w-full text-left text-sm">
+          <div tabIndex={0} aria-label="Competitor feature comparison table" className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-[#0F766E]">
+            <table className="w-full text-left text-sm">
             <thead className="bg-[#0F2942] text-white">
               <tr>
                 <th className="px-5 py-3.5 font-semibold">Capability</th>
@@ -92,6 +93,7 @@ export default async function ComparePage({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
 
         <div className="mt-10">

@@ -7,7 +7,12 @@ import { sites } from "@/db/schema";
 import { getSessionContext } from "@/lib/auth";
 import { assertSameOriginMutation } from "@/lib/security";
 import { SsrfBlockedError } from "@/lib/ssrf";
-import { createMonitoredSiteAtomic, QuotaExceededError, TrialExpiredError } from "@/lib/workspace-service";
+import {
+  createMonitoredSiteAtomic,
+  DuplicateSiteError,
+  QuotaExceededError,
+  TrialExpiredError,
+} from "@/lib/workspace-service";
 
 const CreateSiteSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -76,6 +81,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof TrialExpiredError) {
       return NextResponse.json({ error: err.message, code: "TRIAL_EXPIRED" }, { status: 402 });
+    }
+    if (err instanceof DuplicateSiteError) {
+      return NextResponse.json({ error: err.message, code: "DUPLICATE_SITE" }, { status: 409 });
     }
     if (err instanceof QuotaExceededError) {
       return NextResponse.json({ error: err.message, code: "QUOTA_EXCEEDED" }, { status: 403 });

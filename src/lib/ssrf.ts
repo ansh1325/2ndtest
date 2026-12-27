@@ -2,6 +2,7 @@ import dns from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import net from "node:net";
+import zlib from "node:zlib";
 
 export class SsrfBlockedError extends Error {
   readonly code: string;
@@ -39,6 +40,17 @@ const BLOCKED_HOSTNAMES = new Set([
   "100.100.100.200",
   "fd00:ec2::254",
 ]);
+
+function isBlockedHostnameSuffix(host: string): boolean {
+  return (
+    BLOCKED_HOSTNAMES.has(host) ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".arpa") ||
+    host.endsWith(".localdomain")
+  );
+}
 
 function ipv4ToInt(ip: string): number {
   const parts = ip.split(".").map((part) => Number.parseInt(part, 10));
@@ -196,14 +208,7 @@ export function normalizeAndValidateTargetUrl(rawInput: string): URL {
     throw new SsrfBlockedError("Missing hostname", "INVALID_URL");
   }
 
-  if (
-    BLOCKED_HOSTNAMES.has(host) ||
-    host.endsWith(".local") ||
-    host.endsWith(".internal") ||
-    host.endsWith(".localhost") ||
-    host.endsWith(".arpa") ||
-    host.endsWith(".localdomain")
-  ) {
+  if (isBlockedHostnameSuffix(host)) {
     throw new SsrfBlockedError(`Restricted internal hostname blocked: ${host}`);
   }
 
@@ -238,7 +243,7 @@ export function createPinnedLookup(resolver: DnsResolverFn = dns.lookup) {
     if (!cb) return;
 
     const cleanHost = hostname.toLowerCase().replace(/^\[|\]$/g, "").replace(/\.$/, "");
-    if (BLOCKED_HOSTNAMES.has(cleanHost) || cleanHost.endsWith(".local") || cleanHost.endsWith(".internal")) {
+    if (isBlockedHostnameSuffix(cleanHost)) {
       cb(new SsrfBlockedError(`Blocked host during DNS lookup: ${cleanHost}`) as NodeJS.ErrnoException, "", 0);
       return;
     }
@@ -401,6 +406,29 @@ export async function safeFetchExternal(
           res.on("end", () => {
             cleanupTimer();
             if (settled) return;
+            const rawBuf = Buffer.concat(chunks);
+            const enc = String(res.headers["content-encoding"] ?? "")
+              .split(",")[0]
+              .trim()
+              .toLowerCase();
+
+            let decodedBody: string;
+            try {
+              if (enc === "gzip") {
+                decodedBody = zlib.gunzipSync(rawBuf, { maxOutputLength: maxBytes }).toString("utf8");
+              } else if (enc === "deflate") {
+                decodedBody = zlib.inflateSync(rawBuf, { maxOutputLength: maxBytes }).toString("utf8");
+              } else if (enc === "br") {
+                decodedBody = zlib.brotliDecompressSync(rawBuf, { maxOutputLength: maxBytes }).toString("utf8");
+              } else {
+                decodedBody = rawBuf.toString("utf8");
+              }
+            } catch {
+              settled = true;
+              reject(new ResponseTooLargeError(maxBytes));
+              return;
+            }
+
             settled = true;
             resolve({
               kind: "response",
@@ -408,7 +436,7 @@ export async function safeFetchExternal(
                 finalUrl: currentUrl.toString(),
                 statusCode: status,
                 headers: res.headers,
-                body: Buffer.concat(chunks).toString("utf8"),
+                body: decodedBody,
               },
             });
           });
@@ -433,7 +461,12 @@ export async function safeFetchExternal(
       return result.res;
     }
 
-    const nextCandidate = new URL(result.location, currentUrl);
+    let nextCandidate: URL;
+    try {
+      nextCandidate = new URL(result.location, currentUrl);
+    } catch {
+      throw new SsrfBlockedError("Malformed redirect URL returned by target", "INVALID_REDIRECT");
+    }
     currentUrl = normalizeAndValidateTargetUrl(nextCandidate.toString());
   }
 

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processDodoWebhookEvent, type DodoWebhookPayload } from "@/lib/billing-service";
-import { verifyStandardWebhookSignature } from "@/lib/security";
+import { readBoundedTextBody, verifyStandardWebhookSignature } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.DODO_PAYMENTS_WEBHOOK_KEY?.trim();
@@ -8,7 +8,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "DODO_PAYMENTS_WEBHOOK_KEY is not configured" }, { status: 503 });
   }
 
-  const rawBody = await req.text();
+  const bodyRead = await readBoundedTextBody(req);
+  if (!bodyRead.ok) {
+    return NextResponse.json({ error: bodyRead.error }, { status: bodyRead.status });
+  }
+  const rawBody = bodyRead.text;
   const webhookId = req.headers.get("webhook-id");
   const webhookTimestamp = req.headers.get("webhook-timestamp");
   const webhookSignature = req.headers.get("webhook-signature");

@@ -14,6 +14,7 @@ export interface StripeEventPayload {
   data?: {
     object?: {
       id?: string;
+      status?: string | null;
       customer?: string | null;
       subscription?: string | null;
       payment_status?: string | null;
@@ -206,7 +207,11 @@ export async function processStripeWebhookEvent(event: StripeEventPayload): Prom
       });
     }
 
-    if (event.type === "customer.subscription.deleted") {
+    if (
+      event.type === "customer.subscription.deleted" ||
+      (event.type === "customer.subscription.updated" &&
+        (obj.status === "canceled" || obj.status === "unpaid" || obj.status === "incomplete_expired"))
+    ) {
       const subId =
         typeof obj.id === "string" ? obj.id : typeof obj.subscription === "string" ? obj.subscription : null;
 
@@ -272,7 +277,12 @@ export async function processCreemWebhookEvent(event: CreemWebhookPayload): Prom
       });
     }
 
-    if (event.eventType === "subscription.canceled" || event.eventType === "subscription.expired") {
+    if (
+      event.eventType === "subscription.canceled" ||
+      event.eventType === "subscription.expired" ||
+      event.eventType === "subscription.paused" ||
+      event.eventType === "refund.created"
+    ) {
       return downgradeWorkspaceToFreeTx(tx, {
         metaWorkspaceId: obj.metadata?.workspaceId,
         subscriptionRef: encodeProviderRef("creem", subscriptionId),
@@ -333,7 +343,10 @@ export async function processDodoWebhookEvent(
     if (
       event.type === "subscription.cancelled" ||
       event.type === "subscription.expired" ||
-      event.type === "subscription.failed"
+      event.type === "subscription.failed" ||
+      event.type === "subscription.on_hold" ||
+      event.type === "payment.refunded" ||
+      event.type === "dispute.opened"
     ) {
       return downgradeWorkspaceToFreeTx(tx, {
         metaWorkspaceId: data.metadata?.workspaceId,

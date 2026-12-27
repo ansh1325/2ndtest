@@ -111,11 +111,12 @@ export default async function HomePage({
               </div>
             </div>
 
-            <div className="overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
+            <div className="min-w-0 overflow-hidden rounded-2xl border border-[#CBD5E1] bg-white shadow-sm">
               <div className="border-b border-[#E2E8F0] bg-[#0F2942] px-5 py-3.5 text-white">
                 <p className="text-sm font-bold">25-Client Agency Cost Comparison (Monthly)</p>
               </div>
-              <table className="w-full text-left text-sm">
+              <div tabIndex={0} aria-label="Agency monthly cost comparison table" className="overflow-x-auto focus-visible:outline-2 focus-visible:outline-[#0F766E]">
+                <table className="w-full text-left text-sm">
                 <thead className="bg-[#F8FAFC] text-xs uppercase text-[#475569]">
                   <tr>
                     <th className="px-5 py-3 font-semibold">Platform</th>
@@ -141,6 +142,7 @@ export default async function HomePage({
                   </tr>
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
         </section>

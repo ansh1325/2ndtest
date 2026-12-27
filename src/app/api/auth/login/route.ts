@@ -6,7 +6,13 @@ import { ensureSchemaReady } from "@/db/bootstrap";
 import { users } from "@/db/schema";
 import { createSessionCookieValue, SESSION_COOKIE_NAME, shouldUseSecureCookie } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
-import { assertSameOriginMutation, extractClientIp, verifyPassword } from "@/lib/security";
+import {
+  assertSameOriginMutation,
+  DUMMY_SCRYPT_HASH,
+  extractClientIp,
+  sha256Hex,
+  verifyPassword,
+} from "@/lib/security";
 
 const LoginSchema = z.object({
   email: z.string().trim().email().max(254),
@@ -39,6 +45,10 @@ export async function POST(req: NextRequest) {
 
   await ensureSchemaReady();
   const normalizedEmail = parsed.data.email.toLowerCase();
+  const emailRateLimit = await checkRateLimit(`login:email:${sha256Hex(normalizedEmail)}`, 10, 15 * 60 * 1000);
+  if (!emailRateLimit.allowed) {
+    return NextResponse.json({ error: "Too many login attempts for this account. Try again later." }, { status: 429 });
+  }
 
   const found = await db
     .select({
@@ -52,7 +62,9 @@ export async function POST(req: NextRequest) {
     .limit(1);
 
   const user = found[0];
-  if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+  // Run scrypt even when account is absent so response latency reveals nothing about email existence.
+  const validPassword = verifyPassword(parsed.data.password, user ? user.passwordHash : DUMMY_SCRYPT_HASH);
+  if (!user || !validPassword) {
     return NextResponse.json({ error: "Invalid email or password" }, { status: 401 });
   }
 

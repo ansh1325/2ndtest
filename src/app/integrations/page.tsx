@@ -31,7 +31,7 @@ export default function IntegrationsPage() {
           </p>
 
           <div className="mt-8 grid gap-6 md:grid-cols-2">
-            <section className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-6">
+            <section className="min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-6">
               <div className="flex items-center gap-2 text-[#0F2942]">
                 <ShieldCheck className="h-5 w-5 text-[#0F766E]" aria-hidden="true" />
                 <h2 className="text-xl font-bold">ConsentPulse WP Guard (WordPress Connector)</h2>
@@ -48,6 +48,7 @@ export default function IntegrationsPage() {
               </p>
               <pre
                 tabIndex={0}
+                aria-label="WordPress Consent Mode v2 head snippet"
                 className="mt-4 overflow-x-auto rounded-lg bg-[#0F172A] p-4 font-mono text-xs text-[#F8FAFC]"
               >
 {`// Pinned before theme & tag plugins (wp_head priority -999)
@@ -61,7 +62,7 @@ gtag('consent', 'default', {
               </pre>
             </section>
 
-            <section className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-6">
+            <section className="min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-6">
               <div className="flex items-center gap-2 text-[#0F2942]">
                 <Code2 className="h-5 w-5 text-[#0F766E]" aria-hidden="true" />
                 <h2 className="text-xl font-bold">GitHub Actions PR Gate (`/api/ci/audit`)</h2>
@@ -76,6 +77,7 @@ gtag('consent', 'default', {
               </p>
               <pre
                 tabIndex={0}
+                aria-label="GitHub Actions CI curl audit command"
                 className="mt-4 overflow-x-auto rounded-lg bg-[#0F172A] p-4 font-mono text-xs text-[#F8FAFC]"
               >
 {`curl -sfS -X POST "$CONSENTPULSE_URL/api/ci/audit" \\

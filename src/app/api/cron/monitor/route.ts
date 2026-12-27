@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, or } from "drizzle-orm";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { ensureSchemaReady } from "@/db/bootstrap";
@@ -17,6 +17,7 @@ async function handleMonitorCron(req: NextRequest) {
   }
 
   await ensureSchemaReady();
+  const now = new Date();
   const rawCandidates = await db
     .select({
       id: sites.id,
@@ -29,12 +30,16 @@ async function handleMonitorCron(req: NextRequest) {
     })
     .from(sites)
     .innerJoin(workspaces, eq(sites.workspaceId, workspaces.id))
+    .where(
+      or(
+        and(eq(workspaces.subscriptionStatus, "active"), inArray(workspaces.plan, ["solo", "agency", "scale"])),
+        and(eq(workspaces.subscriptionStatus, "trialing"), gt(workspaces.trialEndsAt, now)),
+      ),
+    )
     .orderBy(asc(sites.lastScannedAt), asc(sites.createdAt))
-    .limit(24);
+    .limit(12);
 
-  const candidates = rawCandidates
-    .filter((row) => resolveWorkspaceEntitlement(row).active)
-    .slice(0, 12);
+  const candidates = rawCandidates.filter((row) => resolveWorkspaceEntitlement(row).active);
 
   const batchSize = 3;
   const results: Array<{ siteId: string; hostname: string; status: string; score?: number }> = [];

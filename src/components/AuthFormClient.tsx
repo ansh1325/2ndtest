@@ -6,9 +6,10 @@ import { useState } from "react";
 
 interface AuthFormClientProps {
   mode: "login" | "signup";
+  initialUrl?: string;
 }
 
-export function AuthFormClient({ mode }: AuthFormClientProps) {
+export function AuthFormClient({ mode, initialUrl = "" }: AuthFormClientProps) {
   const router = useRouter();
   const [name, setName] = useState("");
   const [workspaceName, setWorkspaceName] = useState("");
@@ -39,7 +40,11 @@ export function AuthFormClient({ mode }: AuthFormClientProps) {
         setError(data.error || "Authentication failed.");
         return;
       }
-      router.push("/dashboard");
+      const nextTarget =
+        mode === "signup" && initialUrl
+          ? `/dashboard?url=${encodeURIComponent(initialUrl)}`
+          : "/dashboard";
+      router.push(nextTarget);
       router.refresh();
     } catch {
       setError("Network error while authenticating.");

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { processStripeWebhookEvent, type StripeEventPayload } from "@/lib/billing-service";
-import { verifyStripeWebhookSignature } from "@/lib/security";
+import { readBoundedTextBody, verifyStripeWebhookSignature } from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET?.trim();
@@ -8,7 +8,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "STRIPE_WEBHOOK_SECRET is not configured" }, { status: 503 });
   }
 
-  const rawBody = await req.text();
+  const bodyRead = await readBoundedTextBody(req);
+  if (!bodyRead.ok) {
+    return NextResponse.json({ error: bodyRead.error }, { status: bodyRead.status });
+  }
+  const rawBody = bodyRead.text;
   const sigHeader = req.headers.get("stripe-signature");
 
   const sigCheck = verifyStripeWebhookSignature(rawBody, sigHeader, webhookSecret, 300);

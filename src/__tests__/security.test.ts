@@ -1,6 +1,8 @@
+import crypto from "node:crypto";
 import { EventEmitter } from "node:events";
 import http from "node:http";
 import type dns from "node:dns";
+import zlib from "node:zlib";
 import { NextRequest } from "next/server";
 import { describe, expect, it, vi } from "vitest";
 import { resolveDbConfig } from "@/db";
@@ -8,6 +10,8 @@ import { resolveWorkspaceEntitlement, TRIAL_DAYS } from "@/lib/plans";
 import {
   assertSameOriginMutation,
   escapeHtml,
+  extractClientIp,
+  getSessionSecret,
   hashPassword,
   resolveTrustedAppOrigin,
   verifyCreemWebhookSignature,
@@ -19,11 +23,11 @@ import {
   createPinnedLookup,
   isPublicIp,
   normalizeAndValidateTargetUrl,
+  ResponseTooLargeError,
   safeFetchExternal,
   SsrfBlockedError,
   UnsupportedContentTypeError,
 } from "@/lib/ssrf";
-import crypto from "node:crypto";
 
 describe("SSRF & DNS-rebinding defenses", () => {
   it("blocks private, loopback, metadata, CGNAT, ULA, and IPv4-mapped IPv6 targets", () => {
@@ -334,5 +338,84 @@ describe("CSRF, Host-header, Webhook HMAC, Password & DB Fail-Closed guards", ()
       daysRemaining: 0,
       requiresPayment: true,
     });
+  });
+
+  it("blocks untrusted X-Forwarded-Host CSRF poisoning, placeholder production secrets, and unverified cf-connecting-ip", () => {
+    const spoofedCsrf = new NextRequest("https://consentpulse.app/api/sites", {
+      method: "POST",
+      headers: {
+        host: "consentpulse.app",
+        "x-forwarded-host": "evil.attacker",
+        origin: "https://evil.attacker",
+      },
+    });
+    expect(assertSameOriginMutation(spoofedCsrf).ok).toBe(false);
+
+    const noCfRayReq = new NextRequest("https://consentpulse.app/api/scan", {
+      method: "POST",
+      headers: {
+        "cf-connecting-ip": "9.9.9.9",
+        "x-real-ip": "1.2.3.4",
+      },
+    });
+    expect(extractClientIp(noCfRayReq)).toBe("1.2.3.4");
+
+    const withCfRayReq = new NextRequest("https://consentpulse.app/api/scan", {
+      method: "POST",
+      headers: {
+        "cf-ray": "8abc1234-LAX",
+        "cf-connecting-ip": "9.9.9.9",
+        "x-real-ip": "1.2.3.4",
+      },
+    });
+    expect(extractClientIp(withCfRayReq)).toBe("9.9.9.9");
+
+    const prevEnv = process.env.NODE_ENV;
+    const prevSecret = process.env.SESSION_SECRET;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      process.env.SESSION_SECRET = "replace-with-64-char-random-hex";
+      expect(() => getSessionSecret()).toThrow(/required in production/i);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+      if (prevSecret !== undefined) process.env.SESSION_SECRET = prevSecret;
+      else delete process.env.SESSION_SECRET;
+    }
+  });
+
+  it("safely handles gzipped HTML responses and rejects malformed redirects & gzip bombs cleanly", async () => {
+    const gzipPayload = zlib.gzipSync(Buffer.from("<html><body><p>Hello</p></body></html>"));
+    const spy = vi.spyOn(http, "request").mockImplementation(((_url: unknown, _opts: unknown, cb: (res: http.IncomingMessage) => void) => {
+      const req = new EventEmitter() as unknown as http.ClientRequest;
+      req.end = (() => {
+        const res = new EventEmitter() as unknown as http.IncomingMessage;
+        res.statusCode = 200;
+        res.headers = { "content-type": "text/html", "content-encoding": "gzip" };
+        res.resume = vi.fn() as unknown as typeof res.resume;
+        res.destroy = vi.fn() as unknown as typeof res.destroy;
+        cb(res);
+        res.emit("data", gzipPayload);
+        res.emit("end");
+        return req;
+      }) as unknown as typeof req.end;
+      req.destroy = vi.fn() as unknown as typeof req.destroy;
+      return req;
+    }) as unknown as typeof http.request);
+
+    const publicDns = ((
+      _host: string,
+      _opts: dns.LookupOptions,
+      cb: (err: NodeJS.ErrnoException | null, addresses: dns.LookupAddress[]) => void,
+    ) => cb(null, [{ address: "93.184.216.34", family: 4 }])) as unknown as typeof dns.lookup;
+
+    try {
+      const okRes = await safeFetchExternal("http://gzip.example.com/", { resolver: publicDns });
+      expect(okRes.body).toContain("Hello");
+      await expect(
+        safeFetchExternal("http://gzip.example.com/", { resolver: publicDns, maxBytes: 12 }),
+      ).rejects.toThrow(ResponseTooLargeError);
+    } finally {
+      spy.mockRestore();
+    }
   });
 });

@@ -8,7 +8,7 @@ import http from "node:http";
 import https from "node:https";
 import net from "node:net";
 import path from "node:path";
-import * as cheerio from "cheerio";
+import { extractHtmlSignals } from "../src/lib/html-extract";
 import { AtomicCheckpointStore, touchHeartbeat, writeTextAtomic } from "./lib/evergreen-runner";
 import { restoreValidatedCheckpoint, type CheckpointableLead, type LeadCollectorCheckpoint } from "./lib/lead-checkpoint";
 import { domainToBrandName, summarizeLeadDiagnostic } from "./lib/lead-diagnostics";
@@ -355,17 +355,14 @@ async function fetchHtmlNative(
 }
 
 function extractEmailsFromHtml(html: string, siteDomain: string): string[] {
-  const $ = cheerio.load(html);
+  const signals = extractHtmlSignals(html);
   const found: string[] = [];
-  $("a[href^='mailto:']").each((_idx, el) => {
-    const href = $(el).attr("href") ?? "";
-    found.push(href.replace(/^mailto:/i, "").split("?")[0]);
-  });
-  // Strip interactive inputs/scripts/styles so placeholder="you@email.com" form hints are ignored
-  const textClone = cheerio.load(html);
-  textClone("input, textarea, select, script, style, code, pre").remove();
-  const visibleText = textClone("body").text() || "";
-  const bodyMatches = visibleText.match(EMAIL_REGEX) ?? [];
+  for (const anchor of signals.anchors) {
+    if (/^mailto:/i.test(anchor.href)) {
+      found.push(anchor.href.replace(/^mailto:/i, "").split("?")[0]);
+    }
+  }
+  const bodyMatches = signals.visibleBodyText.match(EMAIL_REGEX) ?? [];
   found.push(...bodyMatches.slice(0, 30));
 
   const valid = new Map<string, number>();
@@ -617,12 +614,12 @@ async function processCandidate(candidate: CandidateLead): Promise<
 
   const hasQuickCorporate = candidateEmails.some((e) => isValidCorporateEmail(e) !== null);
   if (!hasQuickCorporate) {
-    const $ = cheerio.load(page.html);
+    const signals = extractHtmlSignals(page.html);
     let subUrl: string | null = null;
-    $("a[href]").each((_idx, el) => {
-      if (subUrl) return;
-      const href = ($(el).attr("href") ?? "").trim();
-      const text = $(el).text().trim().toLowerCase();
+    for (const anchor of signals.anchors) {
+      if (subUrl) break;
+      const href = anchor.href;
+      const text = anchor.text.toLowerCase();
       if (/contact|imprint|impressum|privacy/i.test(href) || /contact|imprint|privacy/i.test(text)) {
         try {
           const resolved = new URL(href, finalParsed.origin);
@@ -633,7 +630,7 @@ async function processCandidate(candidate: CandidateLead): Promise<
           // ignore
         }
       }
-    });
+    }
 
     const subPage = await fetchHtmlNative(subUrl || `${finalParsed.origin}/contact`, 2800, 220_000);
     if (subPage.ok) {

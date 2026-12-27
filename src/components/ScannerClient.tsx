@@ -194,7 +194,7 @@ export function ScannerClient({ initialUrl = "", autoRun = false }: ScannerClien
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
               <Link
-                href="/signup"
+                href={`/signup?url=${encodeURIComponent(result.audit.targetUrl)}`}
                 className="inline-flex items-center gap-1.5 rounded-lg bg-[#0F766E] px-4 py-2 text-xs font-semibold text-white hover:bg-[#0D655E]"
               >
                 Start 14-Day Free Trial
@@ -226,6 +226,33 @@ export function ScannerClient({ initialUrl = "", autoRun = false }: ScannerClien
                 </div>
               ))}
             </div>
+          </div>
+
+          {/* DOM Execution Sequence Trace */}
+          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#0F2942]">
+              Observed HTML &lt;script&gt; Execution Sequence
+            </h3>
+            {result.audit.scriptTrace && result.audit.scriptTrace.length > 0 ? (
+              <ol className="mt-2.5 flex flex-wrap gap-2">
+                {result.audit.scriptTrace.map((step) => (
+                  <li
+                    key={`${step.order}-${step.label}`}
+                    className={`rounded-md border px-3 py-1.5 font-mono text-xs font-semibold ${
+                      step.status === "pass"
+                        ? "border-[#A7F3D0] bg-[#ECFDF5] text-[#065F46]"
+                        : "border-[#FECACA] bg-[#FEF2F2] text-[#991B1B]"
+                    }`}
+                  >
+                    #{step.order} {step.label}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className="mt-2 text-xs text-[#475569]">
+                0 Consent Mode or tracking &lt;script&gt; executions detected in raw initial HTML.
+              </p>
+            )}
           </div>
 
           {/* Detailed Findings */}
@@ -260,7 +287,7 @@ export function ScannerClient({ initialUrl = "", autoRun = false }: ScannerClien
 
           {/* Copy-paste remediation + Viral Free-Tier Embed Widget */}
           <div className="grid gap-4 lg:grid-cols-2">
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#0F172A] p-4 text-[#F8FAFC]">
+            <div className="min-w-0 rounded-xl border border-[#E2E8F0] bg-[#0F172A] p-4 text-[#F8FAFC]">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#CBD5E1]">
                   1-Click &lt;head&gt; Consent Mode v2 Fix
@@ -283,7 +310,7 @@ export function ScannerClient({ initialUrl = "", autoRun = false }: ScannerClien
               </pre>
             </div>
 
-            <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+            <div className="min-w-0 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
               <div className="flex items-center justify-between gap-2">
                 <p className="text-xs font-semibold uppercase tracking-wider text-[#475569]">
                   Free Privacy Disclosure Embed (White-Label on Paid)

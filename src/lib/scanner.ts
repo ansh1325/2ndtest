@@ -1,6 +1,12 @@
-import * as cheerio from "cheerio";
 import type { AuditFinding } from "@/db/schema";
+import { extractHtmlSignals, type ExtractedScriptTag } from "./html-extract";
 import { safeFetchExternal, type SafeFetchOptions } from "./ssrf";
+
+export interface ScriptTraceItem {
+  order: number;
+  label: string;
+  status: "pass" | "warn" | "critical";
+}
 
 export interface ConsentAuditResult {
   targetUrl: string;
@@ -21,6 +27,7 @@ export interface ConsentAuditResult {
   privacyPolicyUrl: string | null;
   insecureCookiesCount: number;
   findings: AuditFinding[];
+  scriptTrace?: ScriptTraceItem[];
   remediationSnippet: string;
 }
 
@@ -56,6 +63,38 @@ const TRACKER_SIGNATURES: TrackerSignature[] = [
   { name: "DoubleClick / Google Ads Remarketing", pattern: /googleadservices\.com\/pagead|doubleclick\.net/i },
 ];
 
+const NON_EXECUTABLE_SCRIPT_TYPES = new Set([
+  "application/ld+json",
+  "application/json",
+  "importmap",
+  "speculationrules",
+  "text/template",
+  "text/html",
+]);
+
+function isExecutableScript(entry: ExtractedScriptTag): boolean {
+  if (!entry.type) return true;
+  if (NON_EXECUTABLE_SCRIPT_TYPES.has(entry.type)) return false;
+  if (entry.type === "text/plain") return false;
+  return (
+    entry.type === "text/javascript" ||
+    entry.type === "application/javascript" ||
+    entry.type === "module"
+  );
+}
+
+function isCmpGatedScript(entry: ExtractedScriptTag): boolean {
+  if (entry.type === "text/plain") {
+    return (
+      entry.consentAttr.length > 0 ||
+      /optanon-category|cmplz-|cookieyes|cookieconsent|termly|didomi/i.test(
+        `${entry.className} ${entry.text}`,
+      )
+    );
+  }
+  return entry.consentAttr.length > 0 && entry.type !== "text/javascript";
+}
+
 export function analyzeHtmlConsent(
   html: string,
   targetUrl: string,
@@ -64,16 +103,7 @@ export function analyzeHtmlConsent(
 ): ConsentAuditResult {
   const parsedUrl = new URL(targetUrl);
   const hostname = parsedUrl.hostname.toLowerCase();
-  const $ = cheerio.load(html);
-
-  const scriptEntries: Array<{ index: number; src: string; text: string }> = [];
-  $("script").each((idx, el) => {
-    scriptEntries.push({
-      index: idx,
-      src: $(el).attr("src") ?? "",
-      text: $(el).html() ?? "",
-    });
-  });
+  const signals = extractHtmlSignals(html);
 
   // Detect CMP across full document + script URLs
   let cmpDetected = "None Detected";
@@ -85,32 +115,57 @@ export function analyzeHtmlConsent(
     }
   }
 
-  // Detect Consent Mode v2 default call & script execution order
   let consentDefaultIndex = -1;
   let consentBlockText = "";
   let firstGoogleTagIndex = -1;
+  const scriptTrace: ScriptTraceItem[] = [];
 
-  for (const entry of scriptEntries) {
+  for (const entry of signals.scripts) {
+    if (!isExecutableScript(entry)) continue;
+
     const combined = `${entry.src}\n${entry.text}`;
-    if (
-      consentDefaultIndex === -1 &&
-      (/gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/i.test(entry.text) ||
-        /dataLayer\.push\(\s*\[?\s*['"]consent['"]\s*,\s*['"]default['"]/i.test(entry.text))
-    ) {
-      consentDefaultIndex = entry.index;
-      consentBlockText = entry.text;
+    const isConsentDefault =
+      /gtag\(\s*['"]consent['"]\s*,\s*['"]default['"]/i.test(entry.text) ||
+      /dataLayer\.push\(\s*\[?\s*['"]consent['"]\s*,\s*['"]default['"]/i.test(entry.text);
+
+    if (isConsentDefault) {
+      if (consentDefaultIndex === -1) {
+        consentDefaultIndex = entry.index;
+        consentBlockText = entry.text;
+      }
+      if (scriptTrace.length < 6) {
+        scriptTrace.push({
+          order: scriptTrace.length + 1,
+          label: "gtag('consent', 'default') initialized",
+          status: firstGoogleTagIndex === -1 ? "pass" : "critical",
+        });
+      }
     }
-    if (
-      firstGoogleTagIndex === -1 &&
-      /googletagmanager\.com\/(gtag\/js|gtm\.js)|google-analytics\.com\/analytics\.js/i.test(combined)
-    ) {
-      firstGoogleTagIndex = entry.index;
+
+    const isGoogleTag = /googletagmanager\.com\/(gtag\/js|gtm\.js)|google-analytics\.com\/analytics\.js/i.test(combined);
+    if (isGoogleTag) {
+      if (firstGoogleTagIndex === -1) {
+        firstGoogleTagIndex = entry.index;
+      }
+      if (scriptTrace.length < 6) {
+        scriptTrace.push({
+          order: scriptTrace.length + 1,
+          label: /gtm\.js/i.test(combined) ? "Google Tag Manager (gtm.js)" : "Google Tag (gtag.js / analytics.js)",
+          status: consentDefaultIndex !== -1 && consentDefaultIndex < entry.index ? "pass" : "critical",
+        });
+      }
     }
   }
 
-  // Fallback inspection in case a CMP bundles consent defaults via inline config or template string
-  const consentCorpus = consentBlockText || fullCorpus;
-  const consentModeDefaultPresent = consentDefaultIndex !== -1 || /consent['"]?\s*,\s*['"]?default/i.test(fullCorpus);
+  // Fallback inspection only across executable scripts (never JSON-LD)
+  const executableCorpus = signals.scripts
+    .filter(isExecutableScript)
+    .map((s) => `${s.src}\n${s.text}`)
+    .join("\n");
+
+  const consentCorpus = consentBlockText || executableCorpus || fullCorpus;
+  const consentModeDefaultPresent =
+    consentDefaultIndex !== -1 || /consent['"]?\s*,\s*['"]?default/i.test(executableCorpus);
   const hasAdStorage = /\bad_storage\b/i.test(consentCorpus);
   const hasAnalyticsStorage = /\banalytics_storage\b/i.test(consentCorpus);
   const hasAdUserData = /\bad_user_data\b/i.test(consentCorpus);
@@ -123,49 +178,44 @@ export function analyzeHtmlConsent(
   const consentOrderValid =
     consentDefaultIndex !== -1 && (firstGoogleTagIndex === -1 || consentDefaultIndex < firstGoogleTagIndex);
 
-  // Detect trackers executing in initial HTML
+  // Detect active executable trackers in initial HTML while respecting CMP type="text/plain" blocking
   const detectedTrackers: string[] = [];
-  for (const tracker of TRACKER_SIGNATURES) {
-    if (tracker.pattern.test(fullCorpus)) {
-      detectedTrackers.push(tracker.name);
-    }
-  }
-
-  // Pre-consent trackers: non-Google pixels or Google tags without valid default-denied gate
-  const hasGoogleTag = detectedTrackers.some((t) => t.startsWith("Google"));
-  const thirdPartyPixels = detectedTrackers.filter((t) => !t.startsWith("Google"));
   const preConsentTrackers: string[] = [];
 
-  if (hasGoogleTag && !consentOrderValid) {
-    preConsentTrackers.push(...detectedTrackers.filter((t) => t.startsWith("Google")));
-  }
-  if (cmpDetected === "None Detected") {
-    preConsentTrackers.push(...thirdPartyPixels);
-  } else {
-    // Even with a CMP, direct raw inline/script embeds outside GTM often leak before consent
-    for (const entry of scriptEntries) {
-      const typeAttr = "";
-      void typeAttr;
-      for (const sig of TRACKER_SIGNATURES.filter((t) => !t.name.startsWith("Google"))) {
-        if (sig.pattern.test(`${entry.src}\n${entry.text}`)) {
-          const isTypePlain = /consent|cookiebot|cookieyes|cmplz/i.test(entry.text);
-          if (!isTypePlain && !preConsentTrackers.includes(sig.name)) {
-            preConsentTrackers.push(sig.name);
-          }
+  for (const entry of signals.scripts) {
+    if (isCmpGatedScript(entry) || !isExecutableScript(entry)) continue;
+    const combined = `${entry.src}\n${entry.text}`;
+    for (const tracker of TRACKER_SIGNATURES) {
+      if (!tracker.pattern.test(combined)) continue;
+      if (!detectedTrackers.includes(tracker.name)) {
+        detectedTrackers.push(tracker.name);
+      }
+      const isGoogle = tracker.name.startsWith("Google");
+      if (isGoogle) {
+        if (!consentOrderValid && !preConsentTrackers.includes(tracker.name)) {
+          preConsentTrackers.push(tracker.name);
         }
+      } else if (!preConsentTrackers.includes(tracker.name)) {
+        if (scriptTrace.length < 6) {
+          scriptTrace.push({
+            order: scriptTrace.length + 1,
+            label: `${tracker.name} executes pre-consent`,
+            status: "critical",
+          });
+        }
+        preConsentTrackers.push(tracker.name);
       }
     }
   }
 
   // Privacy / Cookie Policy links
   let privacyPolicyUrl: string | null = null;
-  $("a[href]").each((_idx, el) => {
-    if (privacyPolicyUrl) return;
-    const href = ($(el).attr("href") ?? "").trim();
-    const label = $(el).text().trim().toLowerCase();
-    if (/privacy|cookie-policy|cookies|datenschutz/i.test(href) || /privacy|cookie policy|datenschutz/i.test(label)) {
+  for (const anchor of signals.anchors) {
+    if (privacyPolicyUrl) break;
+    const label = anchor.text.toLowerCase();
+    if (/privacy|cookie-policy|cookies|datenschutz/i.test(anchor.href) || /privacy|cookie policy|datenschutz/i.test(label)) {
       try {
-        const resolved = new URL(href, parsedUrl);
+        const resolved = new URL(anchor.href, parsedUrl);
         if (resolved.protocol === "http:" || resolved.protocol === "https:") {
           privacyPolicyUrl = resolved.toString();
         }
@@ -173,7 +223,7 @@ export function analyzeHtmlConsent(
         // ignore malformed anchor href
       }
     }
-  });
+  }
 
   // Analyze Set-Cookie headers set before any user consent
   let insecureCookiesCount = 0;
@@ -238,6 +288,7 @@ export function analyzeHtmlConsent(
     });
   }
 
+  const hasGoogleTag = detectedTrackers.some((t) => t.startsWith("Google"));
   if (hasGoogleTag && !consentOrderValid) {
     score -= 20;
     findings.push({
@@ -397,6 +448,7 @@ export function analyzeHtmlConsent(
     privacyPolicyUrl,
     insecureCookiesCount,
     findings,
+    scriptTrace,
     remediationSnippet,
   };
 }
@@ -423,8 +475,9 @@ export async function runLiveConsentScan(
       allowedContentTypes: ["application/json", "text/plain"],
       resolver: fetchOptions.resolver,
     });
-    if (gpcRes.statusCode === 200 && /"gpc"\s*:\s*true/i.test(gpcRes.body)) {
-      gpcSupported = true;
+    if (gpcRes.statusCode === 200) {
+      const parsedJson = JSON.parse(gpcRes.body) as { gpc?: unknown };
+      gpcSupported = parsedJson?.gpc === true;
     }
   } catch {
     gpcSupported = false;

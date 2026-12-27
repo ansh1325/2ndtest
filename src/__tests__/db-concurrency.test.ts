@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
-import { and, asc, eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { db, resetDbForTests } from "@/db";
 import { ensureSchemaReady, resetSchemaBootstrapForTests } from "@/db/bootstrap";
 import { auditLedger, sites, workspaces } from "@/db/schema";
@@ -15,6 +15,7 @@ import { sha256Hex } from "@/lib/security";
 import {
   appendAuditLedgerEntry,
   createMonitoredSiteAtomic,
+  DuplicateSiteError,
   QuotaExceededError,
   TrialExpiredError,
 } from "@/lib/workspace-service";
@@ -41,16 +42,22 @@ async function seedWorkspace(
 }
 
 describe("Concurrency locks, Quota enforcement, Webhook idempotency & Tenant isolation", () => {
-  beforeEach(async () => {
+  beforeAll(async () => {
     process.env.DATABASE_URL = "pglite://memory";
     resetSchemaBootstrapForTests();
     await resetDbForTests();
     await ensureSchemaReady();
-  });
+  }, 30_000);
+
+  beforeEach(async () => {
+    await db.execute(
+      sql`TRUNCATE TABLE workspace_members, sessions, scan_reports, sites, audit_ledger, workspaces, users, processed_stripe_events, rate_limit_buckets RESTART IDENTITY CASCADE`,
+    );
+  }, 15_000);
 
   afterAll(async () => {
     await resetDbForTests();
-  });
+  }, 15_000);
 
   it("enforces maxSites quota under 5 concurrent creation requests via pg_advisory_xact_lock", async () => {
     const ws = await seedWorkspace("free", 1);
@@ -328,5 +335,32 @@ describe("Concurrency locks, Quota enforcement, Webhook idempotency & Tenant iso
       url: "https://restored.example.com",
     });
     expect(createdAfterPay.hostname).toBe("restored.example.com");
+
+    // Duplicate normalized URL blocked cleanly under concurrency
+    const dupResults = await Promise.allSettled([
+      createMonitoredSiteAtomic({
+        workspaceId: expiredWs.id,
+        name: "Restored Copy 1",
+        url: "https://restored.example.com/",
+      }),
+      createMonitoredSiteAtomic({
+        workspaceId: expiredWs.id,
+        name: "Restored Copy 2",
+        url: "https://restored.example.com",
+      }),
+    ]);
+    expect(dupResults.every((r) => r.status === "rejected" && r.reason instanceof DuplicateSiteError)).toBe(true);
+
+    // Refund / delinquency webhooks downgrade active workspaces cleanly
+    expect(
+      await processCreemWebhookEvent({
+        id: "evt_creem_refund_1",
+        eventType: "refund.created",
+        object: { subscription: { id: "sub_unlock_1" } },
+      }),
+    ).toEqual({ status: "processed", action: "downgraded:free" });
+
+    const postRefund = await db.select().from(workspaces).where(eq(workspaces.id, expiredWs.id));
+    expect(postRefund[0].subscriptionStatus).toBe("canceled");
   });
 });

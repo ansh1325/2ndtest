@@ -16,11 +16,18 @@ export const metadata: Metadata = {
   description: "Manage monitored domains, run Consent Mode v2 audits, and view your compliance ledger.",
 };
 
-export default async function DashboardPage() {
+export default async function DashboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ url?: string }>;
+}) {
   const session = await getSessionContext();
   if (!session) {
     redirect("/login");
   }
+
+  const params = await searchParams;
+  const initialUrl = typeof params.url === "string" ? params.url.trim().slice(0, 2048) : "";
 
   await ensureSchemaReady();
 
@@ -61,6 +68,7 @@ export default async function DashboardPage() {
             whiteLabel: session.whiteLabel,
           }}
           userEmail={session.email}
+          initialUrl={initialUrl}
           initialSites={siteRows.map((s) => ({
             id: s.id,
             name: s.name,

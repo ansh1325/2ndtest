@@ -353,12 +353,19 @@ async function main() {
     },
   });
 
+  const safeSenderName = senderName.replace(/[\r\n<>"]/g, "").trim() || "ConsentPulse Audits";
+  const safeSenderEmail = senderEmail.replace(/[\r\n\s<>]/g, "").trim();
+
   for (const { lead, touch } of batch) {
-    const msg = buildPersonalizedOutreachEmail(lead, senderName, touch);
+    const safeRecipient = lead.email.replace(/[\r\n\s<>,;]/g, "").trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeRecipient)) {
+      continue;
+    }
+    const msg = buildPersonalizedOutreachEmail(lead, safeSenderName, touch);
     await transporter.sendMail({
-      from: `"${senderName}" <${senderEmail}>`,
-      to: lead.email,
-      subject: msg.subject,
+      from: `"${safeSenderName}" <${safeSenderEmail}>`,
+      to: safeRecipient,
+      subject: msg.subject.replace(/[\r\n]/g, " "),
       text: msg.text,
     });
 

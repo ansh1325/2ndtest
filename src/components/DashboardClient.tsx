@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { CreditCard, ExternalLink, LogOut, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
+import { Check, Copy, CreditCard, ExternalLink, LogOut, Plus, RefreshCw, ShieldCheck, Trash2 } from "lucide-react";
 
 export interface DashboardSite {
   id: string;
@@ -48,26 +48,39 @@ interface DashboardClientProps {
     whiteLabel: boolean;
   };
   userEmail: string;
+  initialUrl?: string;
   initialSites: DashboardSite[];
   initialReports: DashboardReport[];
   initialLedger: DashboardLedgerItem[];
 }
 
+function deriveHostBrand(rawUrl: string): string {
+  try {
+    const normalized = /^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`;
+    return new URL(normalized).hostname.replace(/^www\./i, "");
+  } catch {
+    return "";
+  }
+}
+
 export function DashboardClient({
   workspace,
   userEmail,
+  initialUrl = "",
   initialSites,
   initialReports,
   initialLedger,
 }: DashboardClientProps) {
   const router = useRouter();
   const [sites, setSites] = useState<DashboardSite[]>(initialSites);
-  const [siteName, setSiteName] = useState("");
-  const [siteUrl, setSiteUrl] = useState("");
+  const validPrefill = /^https?:\/\//i.test(initialUrl) ? initialUrl : "";
+  const [siteName, setSiteName] = useState(() => (validPrefill ? deriveHostBrand(validPrefill) : ""));
+  const [siteUrl, setSiteUrl] = useState(validPrefill);
   const [adding, setAdding] = useState(false);
   const [scanningId, setScanningId] = useState<string | null>(null);
   const [sweepingAll, setSweepingAll] = useState(false);
   const [checkingOutPlan, setCheckingOutPlan] = useState<string | null>(null);
+  const [copiedFix, setCopiedFix] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -326,7 +339,7 @@ export function DashboardClient({
           </p>
           <h1 className="mt-1 text-2xl font-bold text-[#0F2942]">{workspace.name}</h1>
           <p className="mt-1 text-sm text-[#475569]">
-            Signed in as <strong className="text-[#0F172A]">{userEmail}</strong> &bull;{" "}
+            Signed in as <strong className="break-all text-[#0F172A]">{userEmail}</strong> &bull;{" "}
             <span className="tabular-nums font-semibold text-[#0F2942]">
               {sites.length} / {workspace.maxSites}
             </span>{" "}
@@ -473,7 +486,11 @@ export function DashboardClient({
             No domains monitored yet. Add your first URL above to track Consent Mode v2 script order and pixel leaks.
           </p>
         ) : (
-          <div className="mt-4 overflow-x-auto">
+          <div
+            tabIndex={0}
+            aria-label="Monitored domains table"
+            className="mt-4 overflow-x-auto rounded-lg focus-visible:outline-2 focus-visible:outline-[#0F766E]"
+          >
             <table className="w-full text-left text-sm">
               <thead className="border-b border-[#E2E8F0] text-xs uppercase text-[#475569]">
                 <tr>
@@ -514,7 +531,7 @@ export function DashboardClient({
                       <div className="inline-flex items-center gap-2">
                         <button
                           type="button"
-                          disabled={scanningId === site.id}
+                          disabled={sweepingAll || scanningId === site.id}
                           onClick={() => void scanSite(site)}
                           className="inline-flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#0F2942] hover:bg-[#F1F5F9] disabled:opacity-50"
                         >
@@ -523,9 +540,10 @@ export function DashboardClient({
                         </button>
                         <button
                           type="button"
+                          disabled={sweepingAll || scanningId === site.id}
                           aria-label={`Remove ${site.hostname}`}
                           onClick={() => void deleteSite(site.id)}
-                          className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#991B1B] hover:bg-[#FEE2E2]"
+                          className="rounded-md border border-[#FECACA] bg-[#FEF2F2] p-1.5 text-[#991B1B] hover:bg-[#FEE2E2] disabled:opacity-50"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -539,9 +557,38 @@ export function DashboardClient({
         )}
       </section>
 
+      {alertCount > 0 && (
+        <section aria-labelledby="quick-remediation-heading" className="rounded-2xl border border-[#CBD5E1] bg-[#0F172A] p-6 text-[#F8FAFC]">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h2 id="quick-remediation-heading" className="text-base font-bold text-white">
+                Instant &lt;head&gt; Fix for Failing Domains ({alertCount})
+              </h2>
+              <p className="mt-1 text-xs text-[#CBD5E1]">
+                Paste above gtm.js / gtag.js in &lt;head&gt; so EEA/UK conversion modeling passes on every cold page load.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const snippet = `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag('consent', 'default', {\n    'ad_storage': 'denied',\n    'analytics_storage': 'denied',\n    'ad_user_data': 'denied',\n    'ad_personalization': 'denied',\n    'wait_for_update': 500\n  });\n</script>`;
+                void navigator.clipboard?.writeText(snippet).then(() => {
+                  setCopiedFix(true);
+                  setTimeout(() => setCopiedFix(false), 2000);
+                });
+              }}
+              className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#0F766E] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0D655E]"
+            >
+              {copiedFix ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+              {copiedFix ? "Fix Snippet Copied" : "Copy Consent v2 Snippet"}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Recent Reports & Embed / Audit Ledger */}
       <div className="grid gap-6 lg:grid-cols-2">
-        <section aria-labelledby="recent-reports-heading" className="rounded-2xl border border-[#CBD5E1] bg-white p-6">
+        <section aria-labelledby="recent-reports-heading" className="min-w-0 rounded-2xl border border-[#CBD5E1] bg-white p-6">
           <h2 id="recent-reports-heading" className="text-lg font-bold text-[#0F2942]">
             Recent Audit Reports
           </h2>
@@ -570,7 +617,7 @@ export function DashboardClient({
           )}
         </section>
 
-        <section aria-labelledby="disclosure-embed-heading" className="rounded-2xl border border-[#CBD5E1] bg-white p-6">
+        <section aria-labelledby="disclosure-embed-heading" className="min-w-0 rounded-2xl border border-[#CBD5E1] bg-white p-6">
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-[#0F766E]" aria-hidden="true" />
             <h2 id="disclosure-embed-heading" className="text-lg font-bold text-[#0F2942]">

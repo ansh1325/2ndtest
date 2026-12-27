@@ -33,22 +33,36 @@ export function hashPassword(password: string): string {
   return `${salt}:${derived}`;
 }
 
+const PLACEHOLDER_SECRETS = new Set([
+  "replace-with-64-char-random-hex",
+  "changeme",
+  "change-me",
+  "secret",
+  "your-secret-here",
+]);
+
 export function verifyPassword(password: string, storedHash: string): boolean {
   const parts = storedHash.split(":");
   if (parts.length !== 2) return false;
   const [salt, hexHash] = parts;
-  if (!salt || !hexHash) return false;
+  if (!salt || !hexHash || !/^[0-9a-f]{128}$/i.test(hexHash)) return false;
   const expected = Buffer.from(hexHash, "hex");
   const actual = crypto.scryptSync(password, salt, 64);
   if (expected.length !== actual.length) return false;
   return crypto.timingSafeEqual(expected, actual);
 }
 
+// Precomputed valid salt + digest used on missing-email logins to keep response timing constant.
+export const DUMMY_SCRYPT_HASH =
+  "00112233445566778899aabbccddeeff:" + "a".repeat(128);
+
 export function getSessionSecret(): string {
-  const secret = process.env.SESSION_SECRET;
-  if (secret && secret.length >= 16) return secret;
+  const secret = process.env.SESSION_SECRET?.trim();
+  if (secret && secret.length >= 16 && !PLACEHOLDER_SECRETS.has(secret.toLowerCase())) {
+    return secret;
+  }
   if (process.env.NODE_ENV === "production") {
-    throw new Error("SESSION_SECRET (min 16 chars) is required in production");
+    throw new Error("SESSION_SECRET (non-placeholder, min 16 chars) is required in production");
   }
   return "dev-only-consentpulse-local-session-secret-change-me";
 }
@@ -95,21 +109,64 @@ function normalizeHostHeader(value: string | null): string | null {
   return first;
 }
 
+function buildAllowlistedHosts(): Set<string> {
+  const allowlistedHosts = new Set<string>(["localhost:3000", "127.0.0.1:3000"]);
+  const configured = process.env.NEXT_PUBLIC_APP_URL?.trim();
+  if (configured) {
+    try {
+      allowlistedHosts.add(new URL(configured).host.toLowerCase());
+    } catch {
+      // handled by resolveTrustedAppOrigin
+    }
+  }
+  const envAllowed = (process.env.ALLOWED_APP_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+  for (const h of envAllowed) allowlistedHosts.add(h);
+
+  for (const platformUrl of [
+    process.env.URL,
+    process.env.DEPLOY_PRIME_URL,
+    process.env.VERCEL_PROJECT_PRODUCTION_URL,
+    process.env.VERCEL_URL,
+  ]) {
+    if (platformUrl) {
+      try {
+        const normalized = platformUrl.includes("://") ? platformUrl : `https://${platformUrl}`;
+        allowlistedHosts.add(new URL(normalized).host.toLowerCase());
+      } catch {
+        // ignore invalid platform url
+      }
+    }
+  }
+  return allowlistedHosts;
+}
+
 export function assertSameOriginMutation(req: NextRequest): { ok: true } | { ok: false; reason: string } {
   const secFetchSite = req.headers.get("sec-fetch-site")?.toLowerCase() ?? "";
   if (secFetchSite === "cross-site") {
     return { ok: false, reason: "Cross-site fetch metadata rejected" };
   }
 
-  const expectedHost =
-    normalizeHostHeader(req.headers.get("x-forwarded-host")) ??
-    normalizeHostHeader(req.headers.get("host")) ??
-    req.nextUrl.host.toLowerCase();
+  const hostHeader = normalizeHostHeader(req.headers.get("host"));
+  const fwdHost = normalizeHostHeader(req.headers.get("x-forwarded-host"));
+  const allowlistedHosts = buildAllowlistedHosts();
+
+  // Only trust x-forwarded-host if it matches the Host header or an explicitly allowlisted deployment host.
+  if (fwdHost && fwdHost !== hostHeader && !allowlistedHosts.has(fwdHost)) {
+    return { ok: false, reason: "Untrusted X-Forwarded-Host header" };
+  }
+
+  const expectedHost = (fwdHost ?? hostHeader ?? req.nextUrl.host).toLowerCase();
 
   const originHeader = req.headers.get("origin");
   if (originHeader) {
     try {
       const parsedOrigin = new URL(originHeader);
+      if (parsedOrigin.protocol !== "http:" && parsedOrigin.protocol !== "https:") {
+        return { ok: false, reason: "Unsupported Origin protocol" };
+      }
       if (parsedOrigin.host.toLowerCase() !== expectedHost) {
         return { ok: false, reason: "Origin host mismatch" };
       }
@@ -123,6 +180,9 @@ export function assertSameOriginMutation(req: NextRequest): { ok: true } | { ok:
   if (refererHeader) {
     try {
       const parsedReferer = new URL(refererHeader);
+      if (parsedReferer.protocol !== "http:" && parsedReferer.protocol !== "https:") {
+        return { ok: false, reason: "Unsupported Referer protocol" };
+      }
       if (parsedReferer.host.toLowerCase() !== expectedHost) {
         return { ok: false, reason: "Referer host mismatch" };
       }
@@ -155,29 +215,7 @@ export function resolveTrustedAppOrigin(req: NextRequest): { ok: true; origin: s
     }
   }
 
-  const allowlistedHosts = new Set<string>(["localhost:3000", "127.0.0.1:3000"]);
-  const envAllowed = (process.env.ALLOWED_APP_HOSTS ?? "")
-    .split(",")
-    .map((h) => h.trim().toLowerCase())
-    .filter(Boolean);
-  for (const h of envAllowed) allowlistedHosts.add(h);
-
-  for (const platformUrl of [
-    process.env.URL,
-    process.env.DEPLOY_PRIME_URL,
-    process.env.VERCEL_PROJECT_PRODUCTION_URL,
-    process.env.VERCEL_URL,
-  ]) {
-    if (platformUrl) {
-      try {
-        const normalized = platformUrl.includes("://") ? platformUrl : `https://${platformUrl}`;
-        allowlistedHosts.add(new URL(normalized).host.toLowerCase());
-      } catch {
-        // ignore invalid platform url
-      }
-    }
-  }
-
+  const allowlistedHosts = buildAllowlistedHosts();
   const forwardedHost = normalizeHostHeader(req.headers.get("x-forwarded-host"));
   const hostHeader = normalizeHostHeader(req.headers.get("host"));
   const candidateHost = forwardedHost ?? hostHeader;
@@ -194,7 +232,13 @@ export function resolveTrustedAppOrigin(req: NextRequest): { ok: true; origin: s
 }
 
 export function extractClientIp(req: NextRequest): string {
-  const singleHeaders = ["cf-connecting-ip", "x-vercel-forwarded-for", "x-real-ip"];
+  // Only trust cf-connecting-ip when accompanied by Cloudflare cf-ray trace header.
+  if (req.headers.get("cf-ray")) {
+    const cfIp = req.headers.get("cf-connecting-ip")?.split(",")[0].trim();
+    if (cfIp && net.isIP(cfIp) !== 0) return cfIp;
+  }
+
+  const singleHeaders = ["x-vercel-forwarded-for", "x-real-ip"];
   for (const header of singleHeaders) {
     const raw = req.headers.get(header)?.split(",")[0].trim();
     if (raw && net.isIP(raw) !== 0) {
@@ -211,6 +255,21 @@ export function extractClientIp(req: NextRequest): string {
   }
 
   return "unknown";
+}
+
+export async function readBoundedTextBody(
+  req: NextRequest,
+  maxBytes = 512 * 1024,
+): Promise<{ ok: true; text: string } | { ok: false; status: 413; error: string }> {
+  const lenHeader = Number.parseInt(req.headers.get("content-length") || "", 10);
+  if (Number.isFinite(lenHeader) && lenHeader > maxBytes) {
+    return { ok: false, status: 413, error: "Webhook payload too large" };
+  }
+  const buf = Buffer.from(await req.arrayBuffer());
+  if (buf.byteLength > maxBytes) {
+    return { ok: false, status: 413, error: "Webhook payload too large" };
+  }
+  return { ok: true, text: buf.toString("utf8") };
 }
 
 export function verifyStripeWebhookSignature(

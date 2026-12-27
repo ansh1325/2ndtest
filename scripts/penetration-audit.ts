@@ -71,6 +71,17 @@ async function run() {
   });
   assert.equal(csrfOriginMismatch.status, 403);
 
+  const csrfForwardedPoison = await fetch(`${BASE_URL}/api/scan`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-forwarded-host": "evil.attacker.example",
+      origin: "https://evil.attacker.example",
+    },
+    body: JSON.stringify({ url: "https://example.com" }),
+  });
+  assert.equal(csrfForwardedPoison.status, 403);
+
   const csrfBrowserNoOrigin = await fetch(`${BASE_URL}/api/scan`, {
     method: "POST",
     headers: {
@@ -118,6 +129,14 @@ async function run() {
   const listAJson = (await listA.json()) as { sites: Array<{ id: string }> };
   const siteAId = listAJson.sites[0].id;
 
+  // Duplicate domain in same workspace rejected with 409 Conflict
+  const dupRes = await fetch(`${BASE_URL}/api/sites`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Cookie: cookieA },
+    body: JSON.stringify({ name: "Duplicate Test", url: "https://site1.example.com" }),
+  });
+  assert.equal(dupRes.status, 409);
+
   // User B IDOR checks against User A's siteId
   const emailB = `pen-b-${Date.now()}@example.com`;
   const signupB = await fetch(`${BASE_URL}/api/auth/signup`, {
@@ -146,7 +165,7 @@ async function run() {
   });
   assert.equal(idorDelete.status, 404);
 
-  // 6. Host header injection blocked on checkout when NEXT_PUBLIC_APP_URL is unset
+  // 6. Untrusted X-Forwarded-Host header rejected immediately at CSRF gate with 403
   const evilCheckout = await fetch(`${BASE_URL}/api/billing/checkout`, {
     method: "POST",
     headers: {
@@ -156,7 +175,7 @@ async function run() {
     },
     body: JSON.stringify({ plan: "agency" }),
   });
-  assert.equal(evilCheckout.status, 400);
+  assert.equal(evilCheckout.status, 403);
 
   // 7. Stripe webhook forged HMAC, unpaid rejection, paid upgrade, and replay idempotency
   const forgedWebhook = await fetch(`${BASE_URL}/api/webhooks/stripe`, {
@@ -349,7 +368,18 @@ async function run() {
   assert.equal(ciJson.audit.consentModeV2Present, false);
   assert.equal(ciJson.audit.hasAdUserData, false);
 
-  // 10. Logout invalidates session token
+  // 10. Webhook body size limit check (>512 KB rejected with 413)
+  const oversizedRes = await fetch(`${BASE_URL}/api/webhooks/creem`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "creem-signature": "0".repeat(64),
+    },
+    body: "a".repeat(520 * 1024),
+  });
+  assert.equal(oversizedRes.status, 413);
+
+  // 11. Logout invalidates session token
   const logoutRes = await fetch(`${BASE_URL}/api/auth/logout`, {
     method: "POST",
     headers: { Cookie: cookieA },
@@ -359,7 +389,7 @@ async function run() {
   const afterLogout = await fetch(`${BASE_URL}/api/sites`, { headers: { Cookie: cookieA } });
   assert.equal(afterLogout.status, 401);
 
-  console.log("ALL LIVE HTTP PENETRATION CHECKS PASSED (10/10)!");
+  console.log("ALL LIVE HTTP PENETRATION CHECKS PASSED (11/11)!");
 }
 
 run().catch((err) => {

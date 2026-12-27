@@ -19,14 +19,14 @@ export function Navbar({ authenticated = false, workspaceName }: NavbarProps) {
           </span>
           <span>
             <span className="block text-base font-bold tracking-tight">ConsentPulse</span>
-            <span className="block text-xs font-medium text-[#475569]">Consent &amp; Signal Guard</span>
+            <span className="hidden text-xs font-medium text-[#475569] sm:block">Consent &amp; Signal Guard</span>
           </span>
         </Link>
 
-        <nav aria-label="Primary" className="flex items-center gap-2 sm:gap-5">
+        <nav aria-label="Primary" className="flex items-center gap-1.5 sm:gap-5">
           <Link
             href="/#scanner"
-            className="rounded-md px-2.5 py-1.5 text-sm font-medium text-[#334155] hover:text-[#0F2942] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E]"
+            className="hidden rounded-md px-2.5 py-1.5 text-sm font-medium text-[#334155] hover:text-[#0F2942] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] sm:inline-block"
           >
             Live Scanner
           </Link>
@@ -50,16 +50,16 @@ export function Navbar({ authenticated = false, workspaceName }: NavbarProps) {
               {workspaceName ? "Dashboard" : "Workspace"}
             </Link>
           ) : (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 sm:gap-2">
               <Link
                 href="/login"
-                className="rounded-md px-3 py-2 text-sm font-semibold text-[#0F2942] hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E]"
+                className="rounded-md px-2.5 py-2 text-xs font-semibold text-[#0F2942] hover:bg-[#F1F5F9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] sm:px-3 sm:text-sm"
               >
                 Sign in
               </Link>
               <Link
                 href="/signup"
-                className="rounded-lg bg-[#0F2942] px-4 py-2 text-sm font-semibold text-white hover:bg-[#173B5E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E]"
+                className="rounded-lg bg-[#0F2942] px-3 py-2 text-xs font-semibold text-white hover:bg-[#173B5E] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0F766E] sm:px-4 sm:text-sm"
               >
                 Start Free
               </Link>

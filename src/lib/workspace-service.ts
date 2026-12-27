@@ -24,6 +24,13 @@ export class TrialExpiredError extends Error {
   }
 }
 
+export class DuplicateSiteError extends Error {
+  constructor(url: string) {
+    super(`Domain URL ${url} is already monitored in this workspace.`);
+    this.name = "DuplicateSiteError";
+  }
+}
+
 export async function appendAuditLedgerEntry(
   workspaceId: string,
   eventType: string,
@@ -105,9 +112,13 @@ export async function createMonitoredSiteAtomic(params: {
     }
 
     const existing = await tx
-      .select({ id: sites.id })
+      .select({ id: sites.id, url: sites.url })
       .from(sites)
       .where(eq(sites.workspaceId, params.workspaceId));
+
+    if (existing.some((item) => item.url === normalizedUrl)) {
+      throw new DuplicateSiteError(hostname);
+    }
 
     if (existing.length >= ws.maxSites) {
       throw new QuotaExceededError(ws.maxSites);
